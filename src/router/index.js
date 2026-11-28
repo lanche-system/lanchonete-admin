@@ -4,8 +4,19 @@ import { createRouter, createWebHistory } from 'vue-router'
 const routes = [
        {
               path: '/',
-              name: 'home',
-              component: () => import('../views/HomeView.vue')
+              component: () => import('../layouts/AdminLayout.vue'),
+              children: [
+                     {
+                            path: '',
+                            name: 'dashboard',
+                            component: () => import('../views/DashboardView.vue')
+                     }
+              ]
+       },
+
+       {
+              path: '/:pathMatch(.*)*',
+              redirect: '/'
        }
 ]
 
