@@ -1,5 +1,8 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../../stores/auth'
+
 import {
        LayoutDashboard,
        ShoppingBag,
@@ -21,10 +24,14 @@ import {
        ChevronRight,
        ChefHat,
        Search,
-       PanelLeftClose
+       PanelLeftClose,
+       LogOut
 } from 'lucide-vue-next'
 
 const collapsed = ref(false)
+
+const auth = useAuthStore()
+const router = useRouter()
 
 const groups = [
        {
@@ -70,10 +77,16 @@ const groups = [
               ]
        }
 ]
+
+function logout() {
+       auth.logout()
+       router.push('/login')
+}
 </script>
 
 <template>
        <aside class="sidebar" :class="{ 'sidebar--collapsed': collapsed }">
+
               <div class="sidebar__brand">
                      <div class="brand-symbol">
                             <ChefHat :size="22" />
@@ -119,21 +132,33 @@ const groups = [
               </nav>
 
               <div class="sidebar__footer">
+
                      <div class="store-status">
                             <span class="status-dot"></span>
-                            <span v-if="!collapsed">Sistema conectado</span>
+
+                            <span v-if="!collapsed">
+                                   Sistema conectado
+                            </span>
                      </div>
 
                      <div class="sidebar-profile">
-                            <div class="profile-avatar">LS</div>
-
-                            <div v-if="!collapsed" class="profile-info">
-                                   <strong>Administrador</strong>
-                                   <span>Painel da loja</span>
+                            <div class="profile-avatar">
+                                   {{ auth.userName.slice(0, 2).toUpperCase() }}
                             </div>
 
-                            <ChevronLeft v-if="!collapsed" :size="16" class="profile-arrow" />
+                            <div v-if="!collapsed" class="profile-info">
+                                   <strong>{{ auth.userName }}</strong>
+                                   <span>
+                                          {{ auth.userRoles[0] || 'Usuário' }}
+                                   </span>
+                            </div>
+
+                            <button v-if="!collapsed" class="profile-logout" title="Sair" @click="logout">
+                                   <LogOut :size="17" />
+                            </button>
                      </div>
+
               </div>
+
        </aside>
 </template>
