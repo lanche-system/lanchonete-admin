@@ -44,6 +44,11 @@ const routes = [
                             path: 'addons',
                             name: 'addons',
                             component: () => import('../views/AddonsView.vue')
+                     },
+                     {
+                            path: 'combos',
+                            name: 'combos',
+                            component: () => import('../views/CombosView.vue')
                      }
               ]
        },
