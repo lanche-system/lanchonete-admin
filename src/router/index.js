@@ -49,6 +49,12 @@ const routes = [
                             path: 'combos',
                             name: 'combos',
                             component: () => import('../views/CombosView.vue')
+                     },
+                     {
+                            path: 'customers',
+                            name: 'customers',
+                            component: () => import('../views/CustomersView.vue'),
+                            meta: { requiresAuth: true }
                      }
               ]
        },
