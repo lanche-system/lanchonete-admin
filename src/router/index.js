@@ -55,6 +55,30 @@ const routes = [
                             name: 'customers',
                             component: () => import('../views/CustomersView.vue'),
                             meta: { requiresAuth: true }
+                     },
+                     {
+                            path: 'inventory',
+                            name: 'inventory',
+                            component: () => import('../views/InventoryView.vue'),
+                            meta: { requiresAuth: true }
+                     },
+                     {
+                            path: 'purchases',
+                            name: 'purchases',
+                            component: () => import('../views/PurchasesView.vue'),
+                            meta: { requiresAuth: true }
+                     },
+                     {
+                            path: 'deliveries',
+                            name: 'deliveries',
+                            component: () => import('../views/DeliveriesView.vue'),
+                            meta: { requiresAuth: true }
+                     },
+                     {
+                            path: 'cash',
+                            name: 'cash',
+                            component: () => import('../views/CashView.vue'),
+                            meta: { requiresAuth: true }
                      }
               ]
        },
