@@ -79,6 +79,12 @@ const routes = [
                             name: 'cash',
                             component: () => import('../views/CashView.vue'),
                             meta: { requiresAuth: true }
+                     },
+                     {
+                            path: 'finance',
+                            name: 'finance',
+                            component: () => import('../views/FinanceView.vue'),
+                            meta: { requiresAuth: true }
                      }
               ]
        },
