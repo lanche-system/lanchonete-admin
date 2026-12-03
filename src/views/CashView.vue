@@ -795,9 +795,9 @@ onMounted(loadPage)
                                           <label>Tipo de movimentação</label>
 
                                           <select v-model="movementForm.type">
-                                                 <option value="SUPPLY">Suprimento — Entrada</option>
-                                                 <option value="WITHDRAWAL">Sangria — Saída</option>
-                                                 <option value="EXPENSE">Despesa — Saída</option>
+                                                 <option value="SUPPLY">Adicionar dinheiro</option>
+                                                 <option value="WITHDRAWAL">Retirar dinheiro</option>
+                                                 <option value="EXPENSE">Pagar despesa</option>
                                                  <option value="ADJUSTMENT">Ajuste de saldo</option>
                                           </select>
                                    </div>
