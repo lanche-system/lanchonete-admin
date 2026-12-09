@@ -122,21 +122,42 @@ function removeProductImage() {
   form.image = "";
 }
 
+
 async function uploadProductImage(file) {
-  const body = new FormData();
-  body.append("file", file);
-
-  // Requer rota POST /uploads/images no backend.
-  const { data } = await api.post("/uploads/images", body);
-
-  const imageUrl = data?.url || data?.data?.url;
-
-  if (typeof imageUrl !== "string" || !imageUrl.trim()) {
-    throw new Error("O servidor não retornou a URL da imagem enviada.");
+  if (!(file instanceof File)) {
+    throw new Error('Nenhum arquivo válido foi selecionado.')
   }
 
-  return imageUrl;
+  const formData = new FormData()
+  formData.append('file', file, file.name)
+
+  try {
+    const { data } = await api.post(
+      '/uploads/images',
+      formData,
+      {
+        headers: {
+          'Content-Type': undefined
+        },
+        transformRequest: [(data) => data]
+      }
+    )
+
+    if (!data?.url) {
+      throw new Error('A API não retornou a URL da imagem.')
+    }
+
+    return data.url
+  } catch (error) {
+    console.error('Erro no upload:', {
+      status: error.response?.status,
+      response: error.response?.data
+    })
+
+    throw error
+  }
 }
+
 
 // ==========================================
 // FILTROS E ESTATÍSTICAS
