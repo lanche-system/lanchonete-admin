@@ -91,6 +91,11 @@ const routes = [
                             name: 'promotions',
                             component: () => import('../views/PromotionsView.vue'),
                             meta: { requiresAuth: true }
+                     },
+                     {
+                            path: 'settings',
+                            name: 'settings',
+                            component: () => import('../views/SettingsView.vue')
                      }
               ]
        },
