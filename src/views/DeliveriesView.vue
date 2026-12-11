@@ -3,27 +3,16 @@ import { ref, computed, onMounted } from 'vue'
 import api from '../services/api'
 import Swal from 'sweetalert2'
 import {
-       Truck,
-       Search,
-       RefreshCw,
-       MapPin,
-       UserRound,
-       Phone,
-       Clock3,
-       Package,
-       CheckCircle2,
-       XCircle,
-       Bike,
-       ClipboardList,
-       ChevronLeft,
-       ChevronRight,
-       Eye,
-       UserPlus,
-       UserMinus,
-       Route,
-       CalendarDays,
-       CircleDollarSign
+       Truck, Search, RefreshCw, MapPin, UserRound, Phone,
+       Clock3, Package, CheckCircle2, XCircle, Bike,
+       ClipboardList, ChevronLeft, ChevronRight, Eye,
+       UserPlus, UserMinus, CalendarDays, CircleDollarSign,
+       Plus, Pencil, Power, X, MapPinned, Settings2
 } from 'lucide-vue-next'
+
+// ==========================================
+// ENTREGAS
+// ==========================================
 
 const deliveries = ref([])
 const deliveryPeople = ref([])
@@ -32,6 +21,7 @@ const search = ref('')
 const statusFilter = ref('')
 const page = ref(1)
 const limit = ref(20)
+
 const pagination = ref({
        page: 1,
        limit: 20,
@@ -102,6 +92,207 @@ const filteredDeliveryPeople = computed(() =>
        )
 )
 
+// ==========================================
+// REGIÕES E TAXAS
+// ==========================================
+
+const activeTab = ref('deliveries')
+
+const deliveryZones = ref([])
+const loadingZones = ref(false)
+const savingZone = ref(false)
+
+const showZoneModal = ref(false)
+const editingZone = ref(null)
+
+const zoneForm = ref({
+       name: '',
+       neighborhood: '',
+       city: '',
+       fee: '',
+       isActive: true
+})
+
+const activeZonesCount = computed(() =>
+       deliveryZones.value.filter(zone => zone.isActive).length
+)
+
+const inactiveZonesCount = computed(() =>
+       deliveryZones.value.filter(zone => !zone.isActive).length
+)
+
+function resetZoneForm() {
+       zoneForm.value = {
+              name: '',
+              neighborhood: '',
+              city: '',
+              fee: '',
+              isActive: true
+       }
+
+       editingZone.value = null
+}
+
+function openCreateZone() {
+       resetZoneForm()
+       showZoneModal.value = true
+}
+
+function openEditZone(zone) {
+       editingZone.value = zone
+
+       zoneForm.value = {
+              name: zone.name || '',
+              neighborhood: zone.neighborhood || '',
+              city: zone.city || '',
+              fee: Number(zone.fee ?? 0),
+              isActive: Boolean(zone.isActive)
+       }
+
+       showZoneModal.value = true
+}
+
+function closeZoneModal() {
+       if (savingZone.value) return
+
+       showZoneModal.value = false
+       resetZoneForm()
+}
+
+async function loadDeliveryZones() {
+       loadingZones.value = true
+
+       try {
+              const { data } = await api.get('/delivery-zones')
+
+              deliveryZones.value = data.data || []
+       } catch (error) {
+              console.error('Erro ao carregar regiões:', error)
+
+              Swal.fire({
+                     icon: 'error',
+                     title: 'Erro ao carregar regiões',
+                     text: error.response?.data?.message ||
+                            'Não foi possível carregar as regiões de entrega.'
+              })
+       } finally {
+              loadingZones.value = false
+       }
+}
+
+async function saveZone() {
+       const payload = {
+              name: zoneForm.value.name.trim(),
+              neighborhood: zoneForm.value.neighborhood.trim(),
+              city: zoneForm.value.city.trim(),
+              fee: Number(zoneForm.value.fee),
+              isActive: zoneForm.value.isActive
+       }
+
+       if (
+              !payload.name ||
+              !payload.neighborhood ||
+              !payload.city ||
+              zoneForm.value.fee === '' ||
+              !Number.isFinite(payload.fee) ||
+              payload.fee < 0
+       ) {
+              Swal.fire({
+                     icon: 'warning',
+                     title: 'Confira os dados',
+                     text: 'Preencha todos os campos e informe uma taxa válida.'
+              })
+
+              return
+       }
+
+       const wasEditing = Boolean(editingZone.value)
+       savingZone.value = true
+
+       try {
+              if (wasEditing) {
+                     await api.patch(
+                            `/delivery-zones/${editingZone.value.id}`,
+                            payload
+                     )
+              } else {
+                     await api.post('/delivery-zones', payload)
+              }
+
+              showZoneModal.value = false
+              resetZoneForm()
+
+              await loadDeliveryZones()
+
+              Swal.fire({
+                     icon: 'success',
+                     title: wasEditing ? 'Região atualizada' : 'Região cadastrada',
+                     text: wasEditing
+                            ? 'As informações da região foram atualizadas.'
+                            : 'A nova região foi cadastrada com sucesso.',
+                     timer: 1800,
+                     showConfirmButton: false
+              })
+       } catch (error) {
+              console.error('Erro ao salvar região:', error)
+
+              Swal.fire({
+                     icon: 'error',
+                     title: 'Não foi possível salvar',
+                     text: error.response?.data?.message ||
+                            'Ocorreu um erro ao salvar a região.'
+              })
+       } finally {
+              savingZone.value = false
+       }
+}
+
+async function toggleZoneStatus(zone) {
+       const nextStatus = !zone.isActive
+
+       const confirmation = await Swal.fire({
+              title: nextStatus ? 'Ativar região?' : 'Desativar região?',
+              text: nextStatus
+                     ? 'Essa região ficará disponível para novos pedidos.'
+                     : 'Essa região deixará de ficar disponível para novos pedidos.',
+              icon: 'question',
+              showCancelButton: true,
+              confirmButtonText: nextStatus ? 'Ativar região' : 'Desativar região',
+              cancelButtonText: 'Voltar',
+              confirmButtonColor: nextStatus ? '#3478f6' : '#dc4444'
+       })
+
+       if (!confirmation.isConfirmed) return
+
+       try {
+              await api.patch(`/delivery-zones/${zone.id}`, {
+                     isActive: nextStatus
+              })
+
+              await loadDeliveryZones()
+
+              Swal.fire({
+                     icon: 'success',
+                     title: nextStatus ? 'Região ativada' : 'Região desativada',
+                     timer: 1500,
+                     showConfirmButton: false
+              })
+       } catch (error) {
+              console.error('Erro ao alterar região:', error)
+
+              Swal.fire({
+                     icon: 'error',
+                     title: 'Não foi possível alterar',
+                     text: error.response?.data?.message ||
+                            'Ocorreu um erro ao atualizar a região.'
+              })
+       }
+}
+
+// ==========================================
+// FORMATAÇÃO
+// ==========================================
+
 function formatCurrency(value) {
        const number = Number(value ?? 0)
 
@@ -113,7 +304,6 @@ function formatCurrency(value) {
 
 function formatDate(value) {
        if (!value) return '—'
-
        return new Date(value).toLocaleDateString('pt-BR')
 }
 
@@ -147,9 +337,7 @@ function getAddress(delivery) {
               order?.deliveryAddress ||
               order?.address
 
-       if (typeof address === 'string') {
-              return address
-       }
+       if (typeof address === 'string') return address
 
        if (address && typeof address === 'object') {
               const parts = [
@@ -228,6 +416,10 @@ function getPaymentSummary(delivery) {
        }).join(', ')
 }
 
+// ==========================================
+// CARREGAMENTO DE DADOS
+// ==========================================
+
 async function loadDeliveries() {
        loading.value = true
 
@@ -248,6 +440,7 @@ async function loadDeliveries() {
               const { data } = await api.get('/deliveries', { params })
 
               deliveries.value = data.data || []
+
               pagination.value = data.pagination || {
                      page: page.value,
                      limit: limit.value,
@@ -260,7 +453,8 @@ async function loadDeliveries() {
               Swal.fire({
                      icon: 'error',
                      title: 'Erro ao carregar entregas',
-                     text: error.response?.data?.message || 'Não foi possível buscar as entregas.'
+                     text: error.response?.data?.message ||
+                            'Não foi possível buscar as entregas.'
               })
        } finally {
               loading.value = false
@@ -283,7 +477,8 @@ async function loadDeliveryPeople() {
 async function refreshData() {
        await Promise.all([
               loadDeliveries(),
-              loadDeliveryPeople()
+              loadDeliveryPeople(),
+              loadDeliveryZones()
        ])
 }
 
@@ -301,6 +496,10 @@ function changePage(nextPage) {
        page.value = nextPage
        loadDeliveries()
 }
+
+// ==========================================
+// ATRIBUIÇÃO DE ENTREGADORES
+// ==========================================
 
 function openDetails(delivery) {
        selectedDelivery.value = delivery
@@ -354,12 +553,11 @@ async function assignPerson() {
               })
 
               closeAssign()
-
               await loadDeliveries()
 
               if (showDetails.value && selectedDelivery.value?.id === delivery.id) {
-                     const updated = deliveries.value.find(item => item.id === delivery.id)
-                     selectedDelivery.value = updated || null
+                     selectedDelivery.value =
+                            deliveries.value.find(item => item.id === delivery.id) || null
               }
 
               Swal.fire({
@@ -373,7 +571,8 @@ async function assignPerson() {
               Swal.fire({
                      icon: 'error',
                      title: 'Não foi possível atribuir',
-                     text: error.response?.data?.message || 'Ocorreu um erro ao atribuir o entregador.'
+                     text: error.response?.data?.message ||
+                            'Ocorreu um erro ao atribuir o entregador.'
               })
        } finally {
               saving.value = false
@@ -413,10 +612,15 @@ async function unassignPerson(delivery) {
               Swal.fire({
                      icon: 'error',
                      title: 'Não foi possível remover',
-                     text: error.response?.data?.message || 'Ocorreu um erro ao remover o entregador.'
+                     text: error.response?.data?.message ||
+                            'Ocorreu um erro ao remover o entregador.'
               })
        }
 }
+
+// ==========================================
+// STATUS DA ENTREGA
+// ==========================================
 
 async function updateStatus(delivery, nextStatus) {
        const confirmation = await Swal.fire({
@@ -462,7 +666,8 @@ async function updateStatus(delivery, nextStatus) {
               Swal.fire({
                      icon: 'error',
                      title: 'Não foi possível atualizar',
-                     text: error.response?.data?.message || 'Ocorreu um erro ao atualizar a entrega.'
+                     text: error.response?.data?.message ||
+                            'Ocorreu um erro ao atualizar a entrega.'
               })
        }
 }
@@ -472,6 +677,8 @@ onMounted(refreshData)
 
 <template>
        <div class="deliveries-page">
+
+              <!-- CABEÇALHO -->
               <header class="page-header">
                      <div>
                             <div class="page-eyebrow">
@@ -480,216 +687,496 @@ onMounted(refreshData)
                             </div>
 
                             <h1>Entregas</h1>
-                            <p>Gerencie entregadores e acompanhe os pedidos em entrega.</p>
+                            <p>Gerencie entregadores, regiões e taxas de entrega.</p>
                      </div>
 
-                     <button class="refresh-button" :disabled="loading" @click="refreshData">
-                            <RefreshCw :size="17" :class="{ spinning: loading }" />
+                     <button class="refresh-button" :disabled="loading || loadingZones" @click="refreshData">
+                            <RefreshCw :size="17" :class="{ spinning: loading || loadingZones }" />
                             Atualizar
                      </button>
               </header>
 
-              <section class="stats-grid">
-                     <article class="stat-card">
-                            <div class="stat-icon blue">
-                                   <ClipboardList :size="21" />
+              <!-- NAVEGAÇÃO -->
+              <nav class="delivery-tabs">
+                     <button :class="{ active: activeTab === 'deliveries' }" @click="activeTab = 'deliveries'">
+                            <Truck :size="17" />
+                            Entregas
+                     </button>
+
+                     <button :class="{ active: activeTab === 'zones' }" @click="activeTab = 'zones'">
+                            <MapPinned :size="17" />
+                            Regiões e taxas
+                            <span class="tab-count">{{ deliveryZones.length }}</span>
+                     </button>
+              </nav>
+
+              <!-- ====================================== -->
+              <!-- ABA: ENTREGAS -->
+              <!-- ====================================== -->
+
+              <template v-if="activeTab === 'deliveries'">
+
+                     <section class="stats-grid">
+                            <article class="stat-card">
+                                   <div class="stat-icon blue">
+                                          <ClipboardList :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Total encontrado</span>
+                                          <strong>{{ stats.total }}</strong>
+                                   </div>
+                            </article>
+
+                            <article class="stat-card">
+                                   <div class="stat-icon orange">
+                                          <Clock3 :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Pendentes nesta página</span>
+                                          <strong>{{ stats.pending }}</strong>
+                                   </div>
+                            </article>
+
+                            <article class="stat-card">
+                                   <div class="stat-icon purple">
+                                          <UserRound :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Atribuídas nesta página</span>
+                                          <strong>{{ stats.assigned }}</strong>
+                                   </div>
+                            </article>
+
+                            <article class="stat-card">
+                                   <div class="stat-icon cyan">
+                                          <Bike :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Em andamento</span>
+                                          <strong>{{ stats.transit }}</strong>
+                                   </div>
+                            </article>
+
+                            <article class="stat-card">
+                                   <div class="stat-icon green">
+                                          <CheckCircle2 :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Entregues nesta página</span>
+                                          <strong>{{ stats.delivered }}</strong>
+                                   </div>
+                            </article>
+                     </section>
+
+                     <section class="content-card">
+                            <div class="toolbar">
+                                   <div class="search-box">
+                                          <Search :size="18" />
+                                          <input v-model="search"
+                                                 placeholder="Buscar por pedido, cliente ou telefone..."
+                                                 @keyup.enter="handleSearch" />
+                                          <button @click="handleSearch">Buscar</button>
+                                   </div>
+
+                                   <select v-model="statusFilter" class="status-filter" @change="handleSearch">
+                                          <option value="">Todos os status</option>
+                                          <option v-for="status in statusOptions" :key="status.value"
+                                                 :value="status.value">
+                                                 {{ status.label }}
+                                          </option>
+                                   </select>
                             </div>
-                            <div>
-                                   <span>Total encontrado</span>
-                                   <strong>{{ stats.total }}</strong>
-                            </div>
-                     </article>
 
-                     <article class="stat-card">
-                            <div class="stat-icon orange">
-                                   <Clock3 :size="21" />
-                            </div>
-                            <div>
-                                   <span>Pendentes nesta página</span>
-                                   <strong>{{ stats.pending }}</strong>
-                            </div>
-                     </article>
+                            <div class="table-wrapper">
+                                   <table>
+                                          <thead>
+                                                 <tr>
+                                                        <th>Pedido</th>
+                                                        <th>Cliente</th>
+                                                        <th>Endereço / Região</th>
+                                                        <th>Entregador</th>
+                                                        <th>Taxa</th>
+                                                        <th>Status</th>
+                                                        <th>Data</th>
+                                                        <th>Ações</th>
+                                                 </tr>
+                                          </thead>
 
-                     <article class="stat-card">
-                            <div class="stat-icon purple">
-                                   <UserRound :size="21" />
-                            </div>
-                            <div>
-                                   <span>Atribuídas nesta página</span>
-                                   <strong>{{ stats.assigned }}</strong>
-                            </div>
-                     </article>
+                                          <tbody>
+                                                 <tr v-if="loading">
+                                                        <td colspan="8" class="empty-state">
+                                                               <RefreshCw class="spinning" :size="22" />
+                                                               <span>Carregando entregas...</span>
+                                                        </td>
+                                                 </tr>
 
-                     <article class="stat-card">
-                            <div class="stat-icon cyan">
-                                   <Bike :size="21" />
-                            </div>
-                            <div>
-                                   <span>Em andamento</span>
-                                   <strong>{{ stats.transit }}</strong>
-                            </div>
-                     </article>
+                                                 <tr v-else-if="!deliveries.length">
+                                                        <td colspan="8" class="empty-state">
+                                                               <Truck :size="30" />
+                                                               <strong>Nenhuma entrega encontrada</strong>
+                                                               <span>
+                                                                      As entregas aparecerão aqui quando houver pedidos
+                                                                      para entrega.
+                                                               </span>
+                                                        </td>
+                                                 </tr>
 
-                     <article class="stat-card">
-                            <div class="stat-icon green">
-                                   <CheckCircle2 :size="21" />
-                            </div>
-                            <div>
-                                   <span>Entregues nesta página</span>
-                                   <strong>{{ stats.delivered }}</strong>
-                            </div>
-                     </article>
-              </section>
+                                                 <tr v-for="delivery in deliveries" :key="delivery.id">
+                                                        <td>
+                                                               <strong class="order-number">
+                                                                      #{{ getOrderNumber(delivery) }}
+                                                               </strong>
+                                                        </td>
 
-              <section class="content-card">
-                     <div class="toolbar">
-                            <div class="search-box">
-                                   <Search :size="18" />
-                                   <input v-model="search" placeholder="Buscar por pedido, cliente ou telefone..."
-                                          @keyup.enter="handleSearch" />
-                                   <button @click="handleSearch">Buscar</button>
-                            </div>
-
-                            <select v-model="statusFilter" class="status-filter" @change="handleSearch">
-                                   <option value="">Todos os status</option>
-                                   <option v-for="status in statusOptions" :key="status.value" :value="status.value">
-                                          {{ status.label }}
-                                   </option>
-                            </select>
-                     </div>
-
-                     <div class="table-wrapper">
-                            <table>
-                                   <thead>
-                                          <tr>
-                                                 <th>Pedido</th>
-                                                 <th>Cliente</th>
-                                                 <th>Endereço / Região</th>
-                                                 <th>Entregador</th>
-                                                 <th>Taxa</th>
-                                                 <th>Status</th>
-                                                 <th>Data</th>
-                                                 <th class="actions-heading">Ações</th>
-                                          </tr>
-                                   </thead>
-
-                                   <tbody>
-                                          <tr v-if="loading">
-                                                 <td colspan="8" class="empty-state">
-                                                        <RefreshCw class="spinning" :size="22" />
-                                                        <span>Carregando entregas...</span>
-                                                 </td>
-                                          </tr>
-
-                                          <tr v-else-if="!deliveries.length">
-                                                 <td colspan="8" class="empty-state">
-                                                        <Truck :size="30" />
-                                                        <strong>Nenhuma entrega encontrada</strong>
-                                                        <span>As entregas aparecerão aqui quando houver pedidos para
-                                                               entrega.</span>
-                                                 </td>
-                                          </tr>
-
-                                          <tr v-for="delivery in deliveries" :key="delivery.id">
-                                                 <td>
-                                                        <strong class="order-number">
-                                                               #{{ getOrderNumber(delivery) }}
-                                                        </strong>
-                                                 </td>
-
-                                                 <td>
-                                                        <div class="customer-cell">
-                                                               <strong>{{ getCustomer(delivery).name || 'Cliente não informado' }}</strong>
-                                                               <span>{{ getCustomer(delivery).phone || 'Sem telefone'
-                                                                      }}</span>
-                                                        </div>
-                                                 </td>
-
-                                                 <td>
-                                                        <div class="address-cell">
-                                                               <span>{{ getAddress(delivery) }}</span>
-                                                               <small>{{ getZoneName(delivery) }}</small>
-                                                        </div>
-                                                 </td>
-
-                                                 <td>
-                                                        <div v-if="delivery.deliveryPerson" class="person-cell">
-                                                               <div class="person-avatar">
-                                                                      {{
-                                                                      delivery.deliveryPerson.name?.charAt(0)?.toUpperCase()
-                                                                      || 'E' }}
+                                                        <td>
+                                                               <div class="customer-cell">
+                                                                      <strong>
+                                                                             {{ getCustomer(delivery).name || 'Cliente não informado' }}
+                                                                      </strong>
+                                                                      <span>
+                                                                             {{ getCustomer(delivery).phone || 'Sem telefone' }}
+                                                                      </span>
                                                                </div>
-                                                               <div>
-                                                                      <strong>{{ delivery.deliveryPerson.name
-                                                                             }}</strong>
-                                                                      <span>{{ delivery.deliveryPerson.phone || 'Sem telefone' }}</span>
+                                                        </td>
+
+                                                        <td>
+                                                               <div class="address-cell">
+                                                                      <span>{{ getAddress(delivery) }}</span>
+                                                                      <small>{{ getZoneName(delivery) }}</small>
                                                                </div>
-                                                        </div>
+                                                        </td>
 
-                                                        <span v-else class="not-assigned">
-                                                               Não atribuído
-                                                        </span>
-                                                 </td>
+                                                        <td>
+                                                               <div v-if="delivery.deliveryPerson" class="person-cell">
+                                                                      <div class="person-avatar">
+                                                                             {{
+                                                                             delivery.deliveryPerson.name?.charAt(0)?.toUpperCase()
+                                                                             || 'E' }}
+                                                                      </div>
+                                                                      <div>
+                                                                             <strong>{{ delivery.deliveryPerson.name
+                                                                                    }}</strong>
+                                                                             <span>
+                                                                                    {{ delivery.deliveryPerson.phone ||
+                                                                                    'Sem telefone' }}
+                                                                             </span>
+                                                                      </div>
+                                                               </div>
 
-                                                 <td class="fee-cell">
-                                                        {{ formatCurrency(getDeliveryFee(delivery)) }}
-                                                 </td>
+                                                               <span v-else class="not-assigned">
+                                                                      Não atribuído
+                                                               </span>
+                                                        </td>
 
-                                                 <td>
-                                                        <span class="status-badge"
-                                                               :class="statusClasses[delivery.status]">
-                                                               <span class="status-dot"></span>
-                                                               {{ getStatusLabel(delivery.status) }}
-                                                        </span>
-                                                 </td>
+                                                        <td class="fee-cell">
+                                                               {{ formatCurrency(getDeliveryFee(delivery)) }}
+                                                        </td>
 
-                                                 <td class="date-cell">
-                                                        {{ formatDateTime(delivery.createdAt) }}
-                                                 </td>
+                                                        <td>
+                                                               <span class="status-badge"
+                                                                      :class="statusClasses[delivery.status]">
+                                                                      <span class="status-dot"></span>
+                                                                      {{ getStatusLabel(delivery.status) }}
+                                                               </span>
+                                                        </td>
 
-                                                 <td>
-                                                        <div class="action-buttons">
-                                                               <button class="icon-button" title="Ver detalhes"
-                                                                      @click="openDetails(delivery)">
-                                                                      <Eye :size="17" />
-                                                               </button>
+                                                        <td class="date-cell">
+                                                               {{ formatDateTime(delivery.createdAt) }}
+                                                        </td>
 
-                                                               <button v-if="!['DELIVERED', 'CANCELLED'].includes(delivery.status)"
-                                                                      class="icon-button assign-button"
-                                                                      title="Atribuir entregador"
-                                                                      @click="openAssign(delivery)">
-                                                                      <UserPlus :size="17" />
-                                                               </button>
-                                                        </div>
-                                                 </td>
-                                          </tr>
-                                   </tbody>
-                            </table>
-                     </div>
+                                                        <td>
+                                                               <div class="action-buttons">
+                                                                      <button class="icon-button" title="Ver detalhes"
+                                                                             @click="openDetails(delivery)">
+                                                                             <Eye :size="17" />
+                                                                      </button>
 
-                     <footer class="pagination">
-                            <span>
-                                   {{ pagination.total }} entrega(s) encontrada(s)
-                            </span>
+                                                                      <button v-if="!['DELIVERED', 'CANCELLED'].includes(delivery.status)"
+                                                                             class="icon-button assign-button"
+                                                                             title="Atribuir entregador"
+                                                                             @click="openAssign(delivery)">
+                                                                             <UserPlus :size="17" />
+                                                                      </button>
+                                                               </div>
+                                                        </td>
+                                                 </tr>
+                                          </tbody>
+                                   </table>
+                            </div>
 
-                            <div class="pagination-controls">
-                                   <button :disabled="page <= 1 || loading" @click="changePage(page - 1)">
-                                          <ChevronLeft :size="17" />
-                                   </button>
-
+                            <footer class="pagination">
                                    <span>
-                                          Página {{ pagination.page }} de {{ Math.max(1, pagination.totalPages) }}
+                                          {{ pagination.total }} entrega(s) encontrada(s)
                                    </span>
 
-                                   <button :disabled="page >= pagination.totalPages || loading"
-                                          @click="changePage(page + 1)">
-                                          <ChevronRight :size="17" />
+                                   <div class="pagination-controls">
+                                          <button :disabled="page <= 1 || loading" @click="changePage(page - 1)">
+                                                 <ChevronLeft :size="17" />
+                                          </button>
+
+                                          <span>
+                                                 Página {{ pagination.page }} de {{ Math.max(1, pagination.totalPages)
+                                                 }}
+                                          </span>
+
+                                          <button :disabled="page >= pagination.totalPages || loading"
+                                                 @click="changePage(page + 1)">
+                                                 <ChevronRight :size="17" />
+                                          </button>
+                                   </div>
+                            </footer>
+                     </section>
+              </template>
+
+              <!-- ====================================== -->
+              <!-- ABA: REGIÕES E TAXAS -->
+              <!-- ====================================== -->
+
+              <template v-else-if="activeTab === 'zones'">
+
+                     <section class="zone-stats">
+                            <article class="zone-stat-card">
+                                   <div class="zone-stat-icon blue">
+                                          <MapPinned :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Total de regiões</span>
+                                          <strong>{{ deliveryZones.length }}</strong>
+                                   </div>
+                            </article>
+
+                            <article class="zone-stat-card">
+                                   <div class="zone-stat-icon green">
+                                          <CheckCircle2 :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Regiões ativas</span>
+                                          <strong>{{ activeZonesCount }}</strong>
+                                   </div>
+                            </article>
+
+                            <article class="zone-stat-card">
+                                   <div class="zone-stat-icon orange">
+                                          <Power :size="21" />
+                                   </div>
+                                   <div>
+                                          <span>Regiões inativas</span>
+                                          <strong>{{ inactiveZonesCount }}</strong>
+                                   </div>
+                            </article>
+                     </section>
+
+                     <section class="zones-card">
+                            <header class="zones-card-header">
+                                   <div>
+                                          <div class="section-eyebrow">
+                                                 <Settings2 :size="15" />
+                                                 CONFIGURAÇÃO DE ENTREGA
+                                          </div>
+
+                                          <h2>Regiões e taxas</h2>
+                                          <p>
+                                                 Configure os bairros atendidos e o valor cobrado pela entrega em cada
+                                                 região.
+                                          </p>
+                                   </div>
+
+                                   <button class="primary-button" @click="openCreateZone">
+                                          <Plus :size="17" />
+                                          Nova região
+                                   </button>
+                            </header>
+
+                            <div class="zone-info-banner">
+                                   <MapPin :size="19" />
+                                   <p>
+                                          As regiões ativas poderão ser selecionadas pelos clientes no cardápio.
+                                          O valor da taxa será definido por esta configuração.
+                                   </p>
+                            </div>
+
+                            <div v-if="loadingZones" class="zones-empty">
+                                   <RefreshCw :size="25" class="spinning" />
+                                   <strong>Carregando regiões...</strong>
+                            </div>
+
+                            <div v-else-if="!deliveryZones.length" class="zones-empty">
+                                   <MapPinned :size="34" />
+                                   <strong>Nenhuma região cadastrada</strong>
+                                   <span>
+                                          Cadastre a primeira região para começar a configurar suas taxas de entrega.
+                                   </span>
+                                   <button class="primary-button" @click="openCreateZone">
+                                          <Plus :size="17" />
+                                          Cadastrar região
                                    </button>
                             </div>
-                     </footer>
-              </section>
 
-              <!-- MODAL DE ATRIBUIÇÃO -->
+                            <div v-else class="zones-table-wrapper">
+                                   <table class="zones-table">
+                                          <thead>
+                                                 <tr>
+                                                        <th>Região</th>
+                                                        <th>Bairro</th>
+                                                        <th>Cidade</th>
+                                                        <th>Taxa de entrega</th>
+                                                        <th>Status</th>
+                                                        <th>Ações</th>
+                                                 </tr>
+                                          </thead>
+
+                                          <tbody>
+                                                 <tr v-for="zone in deliveryZones" :key="zone.id">
+                                                        <td>
+                                                               <div class="zone-name-cell">
+                                                                      <div class="zone-avatar">
+                                                                             <MapPin :size="17" />
+                                                                      </div>
+                                                                      <strong>{{ zone.name }}</strong>
+                                                               </div>
+                                                        </td>
+
+                                                        <td>{{ zone.neighborhood }}</td>
+                                                        <td>{{ zone.city }}</td>
+
+                                                        <td>
+                                                               <strong class="zone-fee">
+                                                                      {{ formatCurrency(zone.fee) }}
+                                                               </strong>
+                                                        </td>
+
+                                                        <td>
+                                                               <span class="zone-status"
+                                                                      :class="zone.isActive ? 'active' : 'inactive'">
+                                                                      <span></span>
+                                                                      {{ zone.isActive ? 'Ativa' : 'Inativa' }}
+                                                               </span>
+                                                        </td>
+
+                                                        <td>
+                                                               <div class="action-buttons">
+                                                                      <button class="icon-button" title="Editar região"
+                                                                             @click="openEditZone(zone)">
+                                                                             <Pencil :size="16" />
+                                                                      </button>
+
+                                                                      <button class="icon-button"
+                                                                             :class="zone.isActive ? 'deactivate-button' : 'activate-button'"
+                                                                             :title="zone.isActive ? 'Desativar região' : 'Ativar região'"
+                                                                             @click="toggleZoneStatus(zone)">
+                                                                             <Power :size="16" />
+                                                                      </button>
+                                                               </div>
+                                                        </td>
+                                                 </tr>
+                                          </tbody>
+                                   </table>
+                            </div>
+
+                            <footer v-if="deliveryZones.length" class="zones-footer">
+                                   <span>
+                                          {{ deliveryZones.length }}
+                                          região(ões) cadastrada(s)
+                                   </span>
+                                   <span>
+                                          {{ activeZonesCount }} disponível(is) para pedidos
+                                   </span>
+                            </footer>
+                     </section>
+              </template>
+
+              <!-- ====================================== -->
+              <!-- MODAL: CADASTRAR / EDITAR REGIÃO -->
+              <!-- ====================================== -->
+
+              <Teleport to="body">
+                     <div v-if="showZoneModal" class="modal-overlay" @click.self="closeZoneModal">
+                            <form class="modal-card zone-modal" @submit.prevent="saveZone">
+                                   <header class="modal-header">
+                                          <div>
+                                                 <span class="modal-eyebrow">
+                                                        CONFIGURAÇÃO DE ENTREGA
+                                                 </span>
+                                                 <h2>
+                                                        {{ editingZone ? 'Editar região' : 'Nova região' }}
+                                                 </h2>
+                                                 <p>
+                                                        Informe os dados e o valor da taxa de entrega.
+                                                 </p>
+                                          </div>
+
+                                          <button type="button" class="modal-close" @click="closeZoneModal">
+                                                 <X :size="19" />
+                                          </button>
+                                   </header>
+
+                                   <div class="zone-form-body">
+                                          <div class="form-field">
+                                                 <label for="zone-name">Nome da região</label>
+                                                 <input id="zone-name" v-model="zoneForm.name" type="text"
+                                                        maxlength="100" placeholder="Ex.: Região Central" required />
+                                          </div>
+
+                                          <div class="form-field">
+                                                 <label for="zone-neighborhood">Bairro</label>
+                                                 <input id="zone-neighborhood" v-model="zoneForm.neighborhood"
+                                                        type="text" maxlength="100" placeholder="Ex.: Centro"
+                                                        required />
+                                          </div>
+
+                                          <div class="form-field">
+                                                 <label for="zone-city">Cidade</label>
+                                                 <input id="zone-city" v-model="zoneForm.city" type="text"
+                                                        maxlength="100" placeholder="Ex.: Eusébio" required />
+                                          </div>
+
+                                          <div class="form-field">
+                                                 <label for="zone-fee">Taxa de entrega (R$)</label>
+                                                 <div class="fee-input-wrapper">
+                                                        <span>R$</span>
+                                                        <input id="zone-fee" v-model="zoneForm.fee" type="number"
+                                                               min="0" step="0.01" placeholder="0,00" required />
+                                                 </div>
+                                          </div>
+
+                                          <label class="zone-active-toggle">
+                                                 <input v-model="zoneForm.isActive" type="checkbox" />
+                                                 <span class="toggle-visual"></span>
+                                                 <span class="toggle-text">
+                                                        <strong>Região ativa</strong>
+                                                        <small>
+                                                               Disponibilizar esta região para novos pedidos.
+                                                        </small>
+                                                 </span>
+                                          </label>
+                                   </div>
+
+                                   <footer class="modal-footer">
+                                          <button type="button" class="secondary-button" :disabled="savingZone"
+                                                 @click="closeZoneModal">
+                                                 Cancelar
+                                          </button>
+
+                                          <button type="submit" class="primary-button" :disabled="savingZone">
+                                                 <RefreshCw v-if="savingZone" :size="16" class="spinning" />
+                                                 <CheckCircle2 v-else :size="17" />
+
+                                                 {{ savingZone
+                                                        ? 'Salvando...'
+                                                        : editingZone
+                                                               ? 'Salvar alterações'
+                                                               : 'Cadastrar região'
+                                                 }}
+                                          </button>
+                                   </footer>
+                            </form>
+                     </div>
+              </Teleport>
+
+              <!-- ====================================== -->
+              <!-- MODAL: ATRIBUIÇÃO -->
+              <!-- ====================================== -->
+
               <Teleport to="body">
                      <div v-if="assigningDelivery" class="modal-overlay" @click.self="closeAssign">
                             <section class="modal-card assign-modal">
@@ -709,7 +1196,9 @@ onMounted(refreshData)
                                           <div v-if="!filteredDeliveryPeople.length" class="no-people">
                                                  <UserRound :size="25" />
                                                  <strong>Nenhum entregador disponível</strong>
-                                                 <span>Cadastre um usuário ativo com o perfil DELIVERY.</span>
+                                                 <span>
+                                                        Cadastre um usuário ativo com o perfil DELIVERY.
+                                                 </span>
                                           </div>
 
                                           <div v-else class="people-list">
@@ -749,7 +1238,10 @@ onMounted(refreshData)
                      </div>
               </Teleport>
 
-              <!-- MODAL DE DETALHES -->
+              <!-- ====================================== -->
+              <!-- MODAL: DETALHES DA ENTREGA -->
+              <!-- ====================================== -->
+
               <Teleport to="body">
                      <div v-if="showDetails && selectedDelivery" class="modal-overlay" @click.self="closeDetails">
                             <section class="modal-card details-modal">
@@ -774,8 +1266,10 @@ onMounted(refreshData)
                                                  </h3>
 
                                                  <div class="detail-info">
-                                                        <strong>{{ getCustomer(selectedDelivery).name || 'Não informado'
-                                                               }}</strong>
+                                                        <strong>
+                                                               {{ getCustomer(selectedDelivery).name || 'Não informado'
+                                                               }}
+                                                        </strong>
                                                         <span>
                                                                <Phone :size="14" />
                                                                {{ getCustomer(selectedDelivery).phone || 'Telefone não informado' }}
@@ -808,17 +1302,22 @@ onMounted(refreshData)
                                                         <div class="person-avatar">
                                                                {{
                                                                selectedDelivery.deliveryPerson.name?.charAt(0)?.toUpperCase()
-                                                               || 'E' }}
+                                                               ||
+                                                               'E' }}
                                                         </div>
 
                                                         <div>
                                                                <strong>{{ selectedDelivery.deliveryPerson.name
                                                                       }}</strong>
-                                                               <span>{{ selectedDelivery.deliveryPerson.phone || 'Sem telefone' }}</span>
+                                                               <span>
+                                                                      {{ selectedDelivery.deliveryPerson.phone || 'Sem telefone' }}
+                                                               </span>
                                                         </div>
                                                  </div>
 
-                                                 <p v-else class="muted-text">Nenhum entregador atribuído.</p>
+                                                 <p v-else class="muted-text">
+                                                        Nenhum entregador atribuído.
+                                                 </p>
 
                                                  <div class="detail-actions">
                                                         <button v-if="!['DELIVERED', 'CANCELLED'].includes(selectedDelivery.status)"
@@ -849,13 +1348,16 @@ onMounted(refreshData)
                                                                <div>
                                                                       <strong>{{ item.quantity }}x {{ item.name
                                                                              }}</strong>
-                                                                      <span v-if="item.observations">{{
-                                                                             item.observations }}</span>
+                                                                      <span v-if="item.observations">
+                                                                             {{ item.observations }}
+                                                                      </span>
                                                                </div>
                                                         </div>
                                                  </div>
 
-                                                 <p v-else class="muted-text">Nenhum item encontrado.</p>
+                                                 <p v-else class="muted-text">
+                                                        Nenhum item encontrado.
+                                                 </p>
                                           </section>
 
                                           <section class="detail-section">
@@ -910,14 +1412,18 @@ onMounted(refreshData)
                                                  <h3>
                                                         <CircleDollarSign :size="17" /> Pagamento
                                                  </h3>
-                                                 <p class="detail-payment">{{ getPaymentSummary(selectedDelivery) }}</p>
+                                                 <p class="detail-payment">
+                                                        {{ getPaymentSummary(selectedDelivery) }}
+                                                 </p>
                                           </section>
 
                                           <section v-if="selectedDelivery.notes" class="detail-section">
                                                  <h3>
                                                         <ClipboardList :size="17" /> Observações
                                                  </h3>
-                                                 <p class="detail-payment">{{ selectedDelivery.notes }}</p>
+                                                 <p class="detail-payment">
+                                                        {{ selectedDelivery.notes }}
+                                                 </p>
                                           </section>
                                    </div>
 
@@ -944,29 +1450,30 @@ onMounted(refreshData)
 
 <style scoped>
 .deliveries-page {
-       color: var(--text-primary, #f1f5f9);
        display: flex;
        flex-direction: column;
-       gap: 25px;
+       gap: 22px;
        min-width: 0;
+       color: var(--text-primary, #f1f5f9);
 }
 
 .page-header {
        display: flex;
-       justify-content: space-between;
        align-items: center;
+       justify-content: space-between;
        gap: 20px;
 }
 
 .page-eyebrow,
-.modal-eyebrow {
+.modal-eyebrow,
+.section-eyebrow {
        display: flex;
        align-items: center;
        gap: 7px;
        color: #62a0ff;
        font-size: 11px;
        font-weight: 800;
-       letter-spacing: 1.4px;
+       letter-spacing: 1.3px;
        margin-bottom: 9px;
 }
 
@@ -974,13 +1481,22 @@ onMounted(refreshData)
        margin: 0;
        font-size: 29px;
        font-weight: 750;
-       letter-spacing: -0.8px;
+       letter-spacing: -.8px;
 }
 
 .page-header p {
        color: var(--text-secondary, #94a3b8);
        margin: 7px 0 0;
        font-size: 13px;
+}
+
+button {
+       font-family: inherit;
+}
+
+button:disabled {
+       opacity: .5;
+       cursor: not-allowed;
 }
 
 .refresh-button,
@@ -1009,18 +1525,69 @@ onMounted(refreshData)
        background: rgba(59, 130, 246, .2);
 }
 
-button:disabled {
-       opacity: .5;
-       cursor: not-allowed;
+/* ABAS */
+
+.delivery-tabs {
+       display: flex;
+       align-items: center;
+       gap: 7px;
+       padding: 5px;
+       width: fit-content;
+       max-width: 100%;
+       border: 1px solid var(--border-color, rgba(148, 163, 184, .12));
+       border-radius: 12px;
+       background: var(--card-bg, rgba(15, 23, 42, .55));
 }
 
-.stats-grid {
+.delivery-tabs button {
+       display: inline-flex;
+       align-items: center;
+       justify-content: center;
+       gap: 9px;
+       padding: 11px 16px;
+       border: 0;
+       border-radius: 8px;
+       background: transparent;
+       color: var(--text-secondary, #94a3b8);
+       font-size: 12px;
+       font-weight: 700;
+       cursor: pointer;
+       transition: .2s ease;
+       white-space: nowrap;
+}
+
+.delivery-tabs button:hover {
+       color: var(--text-primary, #f1f5f9);
+       background: rgba(148, 163, 184, .08);
+}
+
+.delivery-tabs button.active {
+       background: rgba(59, 130, 246, .15);
+       color: #80b3ff;
+}
+
+.tab-count {
+       display: grid;
+       place-items: center;
+       min-width: 20px;
+       height: 20px;
+       padding: 0 5px;
+       border-radius: 20px;
+       background: rgba(59, 130, 246, .17);
+       font-size: 10px;
+}
+
+/* ESTATÍSTICAS */
+
+.stats-grid,
+.zone-stats {
        display: grid;
        grid-template-columns: repeat(5, minmax(0, 1fr));
        gap: 13px;
 }
 
-.stat-card {
+.stat-card,
+.zone-stat-card {
        display: flex;
        align-items: center;
        gap: 13px;
@@ -1031,7 +1598,8 @@ button:disabled {
        background: var(--card-bg, rgba(15, 23, 42, .55));
 }
 
-.stat-icon {
+.stat-icon,
+.zone-stat-icon {
        width: 42px;
        height: 42px;
        flex-shrink: 0;
@@ -1040,12 +1608,14 @@ button:disabled {
        border-radius: 12px;
 }
 
-.stat-icon.blue {
+.stat-icon.blue,
+.zone-stat-icon.blue {
        color: #60a5fa;
        background: rgba(59, 130, 246, .13);
 }
 
-.stat-icon.orange {
+.stat-icon.orange,
+.zone-stat-icon.orange {
        color: #fbbf24;
        background: rgba(245, 158, 11, .13);
 }
@@ -1060,26 +1630,32 @@ button:disabled {
        background: rgba(6, 182, 212, .13);
 }
 
-.stat-icon.green {
+.stat-icon.green,
+.zone-stat-icon.green {
        color: #4ade80;
        background: rgba(34, 197, 94, .13);
 }
 
-.stat-card span {
+.stat-card span,
+.zone-stat-card span {
        display: block;
        color: var(--text-secondary, #94a3b8);
        font-size: 10px;
        white-space: nowrap;
 }
 
-.stat-card strong {
+.stat-card strong,
+.zone-stat-card strong {
        display: block;
        margin-top: 5px;
        font-size: 23px;
        font-weight: 750;
 }
 
-.content-card {
+/* TABELA DE ENTREGAS */
+
+.content-card,
+.zones-card {
        overflow: hidden;
        border: 1px solid var(--border-color, rgba(148, 163, 184, .12));
        border-radius: 15px;
@@ -1142,7 +1718,8 @@ button:disabled {
        font-size: 12px;
 }
 
-.table-wrapper {
+.table-wrapper,
+.zones-table-wrapper {
        width: 100%;
        overflow-x: auto;
 }
@@ -1330,8 +1907,13 @@ tbody tr:hover {
        background: rgba(59, 130, 246, .1);
 }
 
-.assign-button {
+.assign-button,
+.activate-button {
        color: #60a5fa;
+}
+
+.deactivate-button {
+       color: #f87171;
 }
 
 .empty-state {
@@ -1394,6 +1976,165 @@ tbody tr:hover {
        cursor: not-allowed;
 }
 
+/* REGIÕES */
+
+.zone-stats {
+       grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.zones-card {
+       padding: 0;
+}
+
+.zones-card-header {
+       display: flex;
+       justify-content: space-between;
+       align-items: center;
+       gap: 18px;
+       padding: 22px;
+       border-bottom: 1px solid var(--border-color, rgba(148, 163, 184, .12));
+}
+
+.zones-card-header h2 {
+       margin: 0;
+       font-size: 19px;
+       font-weight: 750;
+}
+
+.zones-card-header p {
+       margin: 7px 0 0;
+       color: var(--text-secondary, #94a3b8);
+       font-size: 12px;
+       line-height: 1.6;
+}
+
+.zones-card-header .section-eyebrow {
+       margin-bottom: 8px;
+}
+
+.zone-info-banner {
+       display: flex;
+       align-items: flex-start;
+       gap: 12px;
+       margin: 18px 20px;
+       padding: 14px 16px;
+       border: 1px solid rgba(59, 130, 246, .2);
+       border-radius: 11px;
+       background: rgba(59, 130, 246, .07);
+       color: #80b3ff;
+}
+
+.zone-info-banner svg {
+       flex-shrink: 0;
+       margin-top: 1px;
+}
+
+.zone-info-banner p {
+       margin: 0;
+       color: var(--text-secondary, #a9bad0);
+       font-size: 11px;
+       line-height: 1.6;
+}
+
+.zones-empty {
+       min-height: 230px;
+       display: flex;
+       flex-direction: column;
+       align-items: center;
+       justify-content: center;
+       gap: 12px;
+       padding: 30px 20px;
+       text-align: center;
+       color: var(--text-secondary, #94a3b8);
+}
+
+.zones-empty>svg {
+       color: #70a8ff;
+       opacity: .8;
+}
+
+.zones-empty strong {
+       color: var(--text-primary, #f1f5f9);
+       font-size: 14px;
+}
+
+.zones-empty span {
+       max-width: 360px;
+       font-size: 11px;
+       line-height: 1.6;
+}
+
+.zones-empty .primary-button {
+       margin-top: 6px;
+}
+
+.zones-table {
+       min-width: 750px;
+}
+
+.zone-name-cell {
+       display: flex;
+       align-items: center;
+       gap: 10px;
+}
+
+.zone-name-cell strong {
+       font-size: 12px;
+}
+
+.zone-avatar {
+       width: 34px;
+       height: 34px;
+       display: grid;
+       place-items: center;
+       flex-shrink: 0;
+       border-radius: 10px;
+       background: rgba(59, 130, 246, .12);
+       color: #70a8ff;
+}
+
+.zone-fee {
+       color: #4ade80;
+       white-space: nowrap;
+}
+
+.zone-status {
+       display: inline-flex;
+       align-items: center;
+       gap: 7px;
+       padding: 6px 9px;
+       border-radius: 30px;
+       font-size: 10px;
+       font-weight: 750;
+}
+
+.zone-status>span {
+       width: 6px;
+       height: 6px;
+       border-radius: 50%;
+       background: currentColor;
+}
+
+.zone-status.active {
+       color: #4ade80;
+       background: rgba(34, 197, 94, .12);
+}
+
+.zone-status.inactive {
+       color: #fbbf24;
+       background: rgba(245, 158, 11, .12);
+}
+
+.zones-footer {
+       display: flex;
+       justify-content: space-between;
+       gap: 12px;
+       padding: 15px 20px;
+       border-top: 1px solid var(--border-color, rgba(148, 163, 184, .12));
+       color: var(--text-secondary, #94a3b8);
+       font-size: 11px;
+}
+
 /* MODAIS */
 
 .modal-overlay {
@@ -1425,6 +2166,10 @@ tbody tr:hover {
        max-width: 650px;
 }
 
+.zone-modal {
+       max-width: 550px;
+}
+
 .modal-header {
        display: flex;
        align-items: flex-start;
@@ -1448,6 +2193,9 @@ tbody tr:hover {
 .modal-close {
        width: 31px;
        height: 31px;
+       display: grid;
+       place-items: center;
+       flex-shrink: 0;
        border: 0;
        border-radius: 8px;
        background: rgba(148, 163, 184, .1);
@@ -1459,6 +2207,149 @@ tbody tr:hover {
 .modal-body {
        padding: 22px;
        overflow-y: auto;
+}
+
+.zone-form-body {
+       display: flex;
+       flex-direction: column;
+       gap: 17px;
+       padding: 22px;
+       overflow-y: auto;
+}
+
+.form-field {
+       display: flex;
+       flex-direction: column;
+       gap: 8px;
+}
+
+.form-field label {
+       color: var(--text-secondary, #94a3b8);
+       font-size: 11px;
+       font-weight: 700;
+}
+
+.form-field input {
+       width: 100%;
+       height: 43px;
+       box-sizing: border-box;
+       padding: 0 13px;
+       border: 1px solid var(--border-color, rgba(148, 163, 184, .17));
+       border-radius: 9px;
+       outline: none;
+       background: rgba(0, 0, 0, .13);
+       color: var(--text-primary, #f1f5f9);
+       font-family: inherit;
+       font-size: 12px;
+       transition: .2s ease;
+}
+
+.form-field input:focus {
+       border-color: #478af6;
+       box-shadow: 0 0 0 3px rgba(59, 130, 246, .1);
+}
+
+.form-field input::placeholder {
+       color: #64748b;
+}
+
+.fee-input-wrapper {
+       display: flex;
+       align-items: center;
+       gap: 9px;
+       height: 43px;
+       padding: 0 12px;
+       border: 1px solid var(--border-color, rgba(148, 163, 184, .17));
+       border-radius: 9px;
+       background: rgba(0, 0, 0, .13);
+}
+
+.fee-input-wrapper:focus-within {
+       border-color: #478af6;
+       box-shadow: 0 0 0 3px rgba(59, 130, 246, .1);
+}
+
+.fee-input-wrapper>span {
+       color: var(--text-secondary, #94a3b8);
+       font-size: 12px;
+       font-weight: 700;
+}
+
+.fee-input-wrapper input {
+       flex: 1;
+       min-width: 0;
+       height: 100%;
+       padding: 0;
+       border: 0;
+       outline: 0;
+       background: transparent;
+       color: var(--text-primary, #f1f5f9);
+       font-size: 13px;
+}
+
+.fee-input-wrapper input:focus {
+       box-shadow: none;
+}
+
+.zone-active-toggle {
+       display: flex;
+       align-items: center;
+       gap: 12px;
+       padding: 14px;
+       border: 1px solid var(--border-color, rgba(148, 163, 184, .15));
+       border-radius: 10px;
+       cursor: pointer;
+}
+
+.zone-active-toggle input {
+       position: absolute;
+       opacity: 0;
+       pointer-events: none;
+}
+
+.toggle-visual {
+       position: relative;
+       width: 36px;
+       height: 20px;
+       flex-shrink: 0;
+       border-radius: 20px;
+       background: #475569;
+       transition: .2s ease;
+}
+
+.toggle-visual::after {
+       content: '';
+       position: absolute;
+       top: 3px;
+       left: 3px;
+       width: 14px;
+       height: 14px;
+       border-radius: 50%;
+       background: white;
+       transition: .2s ease;
+}
+
+.zone-active-toggle input:checked+.toggle-visual {
+       background: #3478f6;
+}
+
+.zone-active-toggle input:checked+.toggle-visual::after {
+       transform: translateX(16px);
+}
+
+.toggle-text {
+       display: flex;
+       flex-direction: column;
+       gap: 4px;
+}
+
+.toggle-text strong {
+       font-size: 12px;
+}
+
+.toggle-text small {
+       color: var(--text-secondary, #94a3b8);
+       font-size: 10px;
 }
 
 .field-label {
@@ -1567,6 +2458,8 @@ tbody tr:hover {
        background: rgba(239, 68, 68, .08);
        color: #f87171;
 }
+
+/* DETALHES */
 
 .details-content {
        overflow-y: auto;
@@ -1760,6 +2653,20 @@ tbody tr:hover {
               grid-template-columns: repeat(2, minmax(0, 1fr));
        }
 
+       .zone-stats {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+       }
+
+       .delivery-tabs {
+              width: 100%;
+       }
+
+       .delivery-tabs button {
+              flex: 1;
+              padding: 10px 8px;
+              font-size: 11px;
+       }
+
        .toolbar {
               align-items: stretch;
               flex-direction: column;
@@ -1778,6 +2685,31 @@ tbody tr:hover {
               flex-direction: column;
        }
 
+       .zones-card-header {
+              align-items: flex-start;
+              flex-direction: column;
+       }
+
+       .zones-card-header .primary-button {
+              width: 100%;
+       }
+
+       .zones-footer {
+              flex-direction: column;
+       }
+
+       .modal-overlay {
+              padding: 12px;
+       }
+
+       .modal-footer {
+              flex-wrap: wrap;
+       }
+
+       .modal-footer>button {
+              flex: 1;
+       }
+
        .details-footer {
               align-items: stretch;
               flex-direction: column-reverse;
@@ -1789,6 +2721,26 @@ tbody tr:hover {
 
        .status-actions button {
               flex: 1;
+       }
+}
+
+@media (max-width: 420px) {
+       .zone-stats {
+              grid-template-columns: 1fr;
+       }
+
+       .page-header h1 {
+              font-size: 24px;
+       }
+
+       .refresh-button {
+              padding: 10px;
+              font-size: 0;
+       }
+
+       .refresh-button svg {
+              width: 18px;
+              height: 18px;
        }
 }
 </style>
