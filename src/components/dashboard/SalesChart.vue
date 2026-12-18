@@ -23,65 +23,124 @@ const currency = value => new Intl.NumberFormat('pt-BR', {
        currency: 'BRL'
 }).format(Number(value || 0))
 
+function startOfDay(date) {
+       const result = new Date(date)
+       result.setHours(0, 0, 0, 0)
+       return result
+}
+
+function addDays(date, days) {
+       const result = new Date(date)
+       result.setDate(result.getDate() + days)
+       return result
+}
+
+function dateKey(date) {
+       const year = date.getFullYear()
+       const month = String(date.getMonth() + 1).padStart(2, '0')
+       const day = String(date.getDate()).padStart(2, '0')
+
+       return `${year}-${month}-${day}`
+}
+
+function getBucketLabel(date, monthly) {
+       if (monthly) {
+              return new Intl.DateTimeFormat('pt-BR', {
+                     month: 'short',
+                     year: '2-digit'
+              }).format(date)
+       }
+
+       return new Intl.DateTimeFormat('pt-BR', {
+              day: '2-digit',
+              month: '2-digit'
+       }).format(date)
+}
+
 const chartData = computed(() => {
-       const now = new Date()
+       const today = startOfDay(new Date())
        const monthly = props.period === '12 meses'
-       const count = monthly
-              ? 12
-              : props.period === '90 dias'
-                     ? 12
-                     : props.period === '30 dias'
-                            ? 10
-                            : 7
+
+       const days = props.period === '90 dias'
+              ? 90
+              : props.period === '30 dias'
+                     ? 30
+                     : 7
+
+       const interval = props.period === '90 dias'
+              ? 7
+              : props.period === '30 dias'
+                     ? 3
+                     : 1
 
        const buckets = []
 
-       for (let i = count - 1; i >= 0; i--) {
-              const date = new Date(now)
+       if (monthly) {
+              const firstMonth = new Date(
+                     today.getFullYear(),
+                     today.getMonth() - 11,
+                     1
+              )
 
-              if (monthly) {
-                     date.setDate(1)
-                     date.setMonth(date.getMonth() - i)
-              } else {
-                     const daysPerBucket = props.period === '90 dias' ? 7 : props.period === '30 dias' ? 3 : 1
-                     date.setDate(date.getDate() - (i * daysPerBucket))
+              for (let i = 0; i < 12; i++) {
+                     const start = new Date(
+                            firstMonth.getFullYear(),
+                            firstMonth.getMonth() + i,
+                            1
+                     )
+
+                     const end = new Date(
+                            start.getFullYear(),
+                            start.getMonth() + 1,
+                            0,
+                            23, 59, 59, 999
+                     )
+
+                     buckets.push({
+                            key: `${start.getFullYear()}-${start.getMonth()}`,
+                            start,
+                            end,
+                            label: getBucketLabel(start, true),
+                            value: 0
+                     })
               }
+       } else {
+              const firstDay = addDays(today, -(days - 1))
 
-              const key = monthly
-                     ? `${date.getFullYear()}-${date.getMonth()}`
-                     : date.toDateString()
+              for (let offset = 0; offset < days; offset += interval) {
+                     const start = addDays(firstDay, offset)
 
-              buckets.push({
-                     key,
-                     label: monthly
-                            ? new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(date)
-                            : new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(date),
-                     value: 0
-              })
+                     const end = addDays(
+                            start,
+                            Math.min(interval - 1, days - offset - 1)
+                     )
+
+                     end.setHours(23, 59, 59, 999)
+
+                     buckets.push({
+                            key: dateKey(start),
+                            start,
+                            end,
+                            label: getBucketLabel(start, false),
+                            value: 0
+                     })
+              }
        }
 
        for (const transaction of props.transactions) {
-              const date = new Date(transaction.paidAt || transaction.createdAt)
+              if (!transaction.paidAt) continue
+
+              const date = new Date(transaction.paidAt)
+
               if (Number.isNaN(date.getTime())) continue
 
-              const key = monthly
-                     ? `${date.getFullYear()}-${date.getMonth()}`
-                     : (() => {
-                            const bucketDate = new Date(date)
-                            if (props.period === '90 dias') {
-                                   const daysAgo = Math.floor((now - bucketDate) / 86400000)
-                                   const bucketStart = Math.floor(daysAgo / 7) * 7
-                                   bucketDate.setTime(now.getTime() - bucketStart * 86400000)
-                            } else if (props.period === '30 dias') {
-                                   const daysAgo = Math.floor((now - bucketDate) / 86400000)
-                                   const bucketStart = Math.floor(daysAgo / 3) * 3
-                                   bucketDate.setTime(now.getTime() - bucketStart * 86400000)
-                            }
-                            return bucketDate.toDateString()
-                     })()
+              const bucket = buckets.find(item => {
+                     return date >= item.start && date <= item.end
+              })
 
-              const bucket = buckets.find(item => item.key === key)
-              if (bucket) bucket.value += Number(transaction.amount || 0)
+              if (bucket) {
+                     bucket.value += Number(transaction.amount || 0)
+              }
        }
 
        return buckets
@@ -98,13 +157,19 @@ const maxValue = computed(() =>
 const bars = computed(() =>
        chartData.value.map(item => ({
               ...item,
-              height: Math.max((item.value / maxValue.value) * 100, item.value > 0 ? 4 : 0)
+              height: item.value > 0
+                     ? Math.max((item.value / maxValue.value) * 100, 4)
+                     : 0
        }))
 )
 
 function selectNextPeriod() {
        const index = periods.indexOf(props.period)
-       emit('change-period', periods[(index + 1) % periods.length])
+
+       emit(
+              'change-period',
+              periods[(index + 1) % periods.length]
+       )
 }
 </script>
 
@@ -117,7 +182,7 @@ function selectNextPeriod() {
                             <p>Acompanhe a evolução do faturamento.</p>
                      </div>
 
-                     <button class="period-select" @click="selectNextPeriod">
+                     <button class="period-select" type="button" @click="selectNextPeriod">
                             {{ period }}
                             <ChevronDown :size="15" />
                      </button>
@@ -126,7 +191,10 @@ function selectNextPeriod() {
               <div class="sales-summary">
                      <div>
                             <span>Faturamento no período</span>
-                            <strong>{{ loading ? 'Carregando...' : currency(totalRevenue) }}</strong>
+
+                            <strong>
+                                   {{ loading ? 'Carregando...' : currency(totalRevenue) }}
+                            </strong>
                      </div>
 
                      <div class="sales-comparison">
@@ -149,8 +217,11 @@ function selectNextPeriod() {
                                    <div class="chart-empty__icon">
                                           <TrendingUp :size="24" />
                                    </div>
+
                                    <strong>Sem vendas no período</strong>
-                                   <span>As entradas financeiras pagas aparecerão aqui.</span>
+                                   <span>
+                                          As entradas financeiras pagas aparecerão aqui.
+                                   </span>
                             </div>
 
                             <div v-else class="chart-bars">
@@ -159,6 +230,7 @@ function selectNextPeriod() {
                                                  <div class="chart-bar" :style="{ height: `${bar.height}%` }"
                                                         :title="`${bar.label}: ${currency(bar.value)}`"></div>
                                           </div>
+
                                           <span>{{ bar.label }}</span>
                                    </div>
                             </div>

@@ -19,8 +19,14 @@ const refreshing = ref(false)
 const errorMessage = ref('')
 
 const todayOrders = ref([])
+const todayOrdersTotal = ref(0)
+
 const pendingOrders = ref([])
+const pendingOrdersTotal = ref(0)
+
 const lowStockItems = ref([])
+const lowStockTotal = ref(0)
+
 const cashSession = ref(null)
 const transactions = ref([])
 
@@ -32,6 +38,15 @@ const currentDate = new Intl.DateTimeFormat('pt-BR', {
        month: 'long',
        year: 'numeric'
 }).format(new Date())
+
+const greeting = computed(() => {
+       const hour = new Date().getHours()
+
+       if (hour >= 5 && hour < 12) return 'Bom dia!'
+       if (hour >= 12 && hour < 18) return 'Boa tarde!'
+
+       return 'Boa noite!'
+})
 
 const currency = value => new Intl.NumberFormat('pt-BR', {
        style: 'currency',
@@ -65,7 +80,95 @@ function toLocalDateString(date) {
        const year = date.getFullYear()
        const month = String(date.getMonth() + 1).padStart(2, '0')
        const day = String(date.getDate()).padStart(2, '0')
+
        return `${year}-${month}-${day}`
+}
+
+function getResponseItems(response) {
+       const items = response?.data?.data
+
+       return Array.isArray(items) ? items : []
+}
+
+function getResponsePagination(response) {
+       return response?.data?.pagination
+              || response?.data?.meta?.pagination
+              || response?.data?.meta
+              || {}
+}
+
+function getResponseTotal(response, fallback = 0) {
+       const pagination = getResponsePagination(response)
+
+       const total = Number(
+              pagination.total
+              ?? pagination.totalItems
+              ?? response?.data?.total
+              ?? fallback
+       )
+
+       return Number.isFinite(total) ? total : fallback
+}
+
+async function loadFirstPage(url, params = {}) {
+       const response = await api.get(url, {
+              params: {
+                     ...params,
+                     page: 1
+              }
+       })
+
+       return {
+              items: getResponseItems(response),
+              total: getResponseTotal(
+                     response,
+                     getResponseItems(response).length
+              )
+       }
+}
+
+async function loadAllPages(url, params = {}, limit = 100) {
+       const firstResponse = await api.get(url, {
+              params: {
+                     ...params,
+                     page: 1,
+                     limit
+              }
+       })
+
+       const firstItems = getResponseItems(firstResponse)
+       const total = getResponseTotal(firstResponse, firstItems.length)
+
+       const pagination = getResponsePagination(firstResponse)
+
+       const totalPages = Number(
+              pagination.totalPages
+              ?? pagination.pages
+              ?? Math.ceil(total / limit)
+              ?? 1
+       )
+
+       if (!Number.isFinite(totalPages) || totalPages <= 1) {
+              return firstItems
+       }
+
+       const remainingPages = await Promise.all(
+              Array.from(
+                     { length: Math.min(totalPages - 1, 99) },
+                     (_, index) => api.get(url, {
+                            params: {
+                                   ...params,
+                                   page: index + 2,
+                                   limit
+                            }
+                     })
+              )
+       )
+
+       return [
+              ...firstItems,
+              ...remainingPages.flatMap(getResponseItems)
+       ]
 }
 
 async function loadDashboard() {
@@ -73,6 +176,7 @@ async function loadDashboard() {
        errorMessage.value = ''
 
        const now = new Date()
+
        const startToday = new Date(now)
        startToday.setHours(0, 0, 0, 0)
 
@@ -82,55 +186,54 @@ async function loadDashboard() {
        const { start, end } = getDateRange(period.value)
 
        const requests = await Promise.allSettled([
-              api.get('/orders', {
-                     params: {
-                            startDate: startToday.toISOString(),
-                            endDate: endToday.toISOString(),
-                            page: 1,
-                            limit: 100
-                     }
+              loadFirstPage('/orders', {
+                     startDate: startToday.toISOString(),
+                     endDate: endToday.toISOString(),
+                     limit: 100
               }),
 
-              api.get('/orders', {
-                     params: {
-                            status: 'PENDING',
-                            page: 1,
-                            limit: 100
-                     }
+              loadFirstPage('/orders', {
+                     status: 'PENDING',
+                     limit: 100
               }),
 
               api.get('/cash/current'),
 
-              api.get('/inventory', {
-                     params: {
-                            lowStock: true,
-                            page: 1,
-                            limit: 5
-                     }
+              loadFirstPage('/inventory', {
+                     lowStock: true,
+                     limit: 5
               }),
 
-              api.get('/finance/transactions', {
-                     params: {
-                            type: 'INCOME',
-                            status: 'PAID',
-                            startDate: toLocalDateString(start),
-                            endDate: toLocalDateString(end)
-                     }
+              loadAllPages('/finance/transactions', {
+                     type: 'INCOME',
+                     status: 'PAID',
+                     startDate: toLocalDateString(start),
+                     endDate: toLocalDateString(end)
               })
        ])
 
-       const [ordersResult, pendingResult, cashResult, stockResult, financeResult] = requests
+       const [
+              ordersResult,
+              pendingResult,
+              cashResult,
+              stockResult,
+              financeResult
+       ] = requests
 
        if (ordersResult.status === 'fulfilled') {
-              todayOrders.value = ordersResult.value.data.data || []
+              todayOrders.value = ordersResult.value.items
+              todayOrdersTotal.value = ordersResult.value.total
        } else {
               todayOrders.value = []
+              todayOrdersTotal.value = 0
        }
 
        if (pendingResult.status === 'fulfilled') {
-              pendingOrders.value = pendingResult.value.data.data || []
+              pendingOrders.value = pendingResult.value.items
+              pendingOrdersTotal.value = pendingResult.value.total
        } else {
               pendingOrders.value = []
+              pendingOrdersTotal.value = 0
        }
 
        if (cashResult.status === 'fulfilled') {
@@ -140,27 +243,33 @@ async function loadDashboard() {
        }
 
        if (stockResult.status === 'fulfilled') {
-              lowStockItems.value = stockResult.value.data.data || []
+              lowStockItems.value = stockResult.value.items
+              lowStockTotal.value = stockResult.value.total
        } else {
               lowStockItems.value = []
+              lowStockTotal.value = 0
        }
 
        if (financeResult.status === 'fulfilled') {
-              transactions.value = financeResult.value.data.data || []
+              transactions.value = financeResult.value
        } else {
               transactions.value = []
        }
 
-       const failedRequests = requests.filter(item => item.status === 'rejected')
+       const failedRequests = requests.filter(
+              item => item.status === 'rejected'
+       )
+
        if (failedRequests.length) {
-              errorMessage.value = 'Algumas informações não puderam ser carregadas. Verifique suas permissões ou tente atualizar.'
+              errorMessage.value =
+                     'Algumas informações não puderam ser carregadas. Verifique suas permissões ou tente atualizar.'
        }
 
        loading.value = false
        refreshing.value = false
 }
 
-const todayRevenue = computed(() => {
+const periodRevenue = computed(() => {
        return transactions.value.reduce((total, transaction) => {
               return total + Number(transaction.amount || 0)
        }, 0)
@@ -173,29 +282,29 @@ const cashExpected = computed(() => {
 const metrics = computed(() => [
        {
               label: 'Faturamento no período',
-              value: currency(todayRevenue.value),
-              description: 'Entradas financeiras pagas',
+              value: currency(periodRevenue.value),
+              description: `Receitas pagas nos últimos ${period.value}`,
               icon: Wallet,
               tone: 'blue'
        },
        {
               label: 'Pedidos hoje',
-              value: String(todayOrders.value.length),
-              description: 'Pedidos registrados hoje',
+              value: String(todayOrdersTotal.value),
+              description: 'Total de pedidos registrados hoje',
               icon: ShoppingBag,
               tone: 'purple'
        },
        {
-              label: 'Pedidos pendentes',
-              value: String(pendingOrders.value.length),
-              description: 'Aguardando confirmação',
+              label: 'Aguardando confirmação',
+              value: String(pendingOrdersTotal.value),
+              description: 'Pedidos com status pendente',
               icon: Clock3,
               tone: 'orange'
        },
        {
-              label: 'Estoque baixo',
-              value: String(lowStockItems.value.length),
-              description: 'Itens abaixo do mínimo',
+              label: 'Produtos com estoque baixo',
+              value: String(lowStockTotal.value),
+              description: 'Produtos abaixo do estoque mínimo',
               icon: Package,
               tone: 'green'
        }
@@ -218,8 +327,14 @@ onMounted(loadDashboard)
                                    VISÃO GERAL DA OPERAÇÃO
                             </div>
 
-                            <h2>Bom dia! <span>Vamos trabalhar?</span></h2>
-                            <p>Veja o que está acontecendo na sua lanchonete.</p>
+                            <h2>
+                                   {{ greeting }}
+                                   <span>Vamos trabalhar?</span>
+                            </h2>
+
+                            <p>
+                                   Acompanhe os resultados e a situação atual da sua lanchonete.
+                            </p>
                      </div>
 
                      <div class="dashboard-actions">
@@ -247,16 +362,16 @@ onMounted(loadDashboard)
                      <SalesChart :transactions="transactions" :period="period" :loading="loading"
                             @change-period="changePeriod" />
 
-                     <DashboardPanel title="Resumo da operação" subtitle="Acompanhamento da loja" type="operation"
-                            :cash-session="cashSession" :cash-expected="cashExpected" />
+                     <DashboardPanel title="Resumo da operação" subtitle="Situação atual do caixa e da loja"
+                            type="operation" :cash-session="cashSession" :cash-expected="cashExpected" />
               </section>
 
               <section class="dashboard-bottom-grid">
-                     <DashboardPanel title="Pedidos recentes" subtitle="Últimos pedidos recebidos" type="orders"
+                     <DashboardPanel title="Pedidos recentes" subtitle="Últimos pedidos recebidos hoje" type="orders"
                             :orders="todayOrders.slice(0, 5)" />
 
-                     <DashboardPanel title="Atenção ao estoque" subtitle="Produtos que precisam de atenção" type="stock"
-                            :stock-items="lowStockItems" />
+                     <DashboardPanel title="Atenção ao estoque" subtitle="Produtos que precisam de reposição"
+                            type="stock" :stock-items="lowStockItems" />
               </section>
 
               <footer class="dashboard-footer">

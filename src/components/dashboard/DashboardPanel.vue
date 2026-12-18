@@ -1,5 +1,9 @@
 <script setup>
-import { ArrowUpRight, Package, ClipboardList, Clock3, Wallet } from 'lucide-vue-next'
+import {
+       Package,
+       ClipboardList,
+       Wallet
+} from 'lucide-vue-next'
 
 defineProps({
        title: String,
@@ -49,13 +53,9 @@ const statusLabels = {
                             <h2>{{ title }}</h2>
                             <p>{{ subtitle }}</p>
                      </div>
-
-                     <button class="panel-link" type="button">
-                            Ver todos
-                            <ArrowUpRight :size="15" />
-                     </button>
               </div>
 
+              <!-- PEDIDOS -->
               <div v-if="type === 'orders'" class="dashboard-list">
                      <div v-for="order in orders" :key="order.id" class="dashboard-list-item">
                             <div class="dashboard-list-icon">
@@ -64,11 +64,14 @@ const statusLabels = {
 
                             <div class="dashboard-list-content">
                                    <strong>Pedido #{{ order.orderNumber }}</strong>
-                                   <span>{{ order.customer?.name || 'Cliente não identificado' }}</span>
+                                   <span>
+                                          {{ order.customer?.name || 'Cliente não identificado' }}
+                                   </span>
                             </div>
 
                             <div class="dashboard-list-info">
                                    <strong>{{ currency(order.total) }}</strong>
+
                                    <span :class="`order-status status-${order.status?.toLowerCase()}`">
                                           {{ statusLabels[order.status] || order.status }}
                                    </span>
@@ -79,11 +82,13 @@ const statusLabels = {
                             <div class="empty-panel__icon">
                                    <ClipboardList :size="22" />
                             </div>
-                            <strong>Nenhum pedido para exibir</strong>
-                            <span>Os pedidos recentes aparecerão aqui.</span>
+
+                            <strong>Nenhum pedido recebido hoje</strong>
+                            <span>Os novos pedidos aparecerão aqui.</span>
                      </div>
               </div>
 
+              <!-- ESTOQUE -->
               <div v-else-if="type === 'stock'" class="dashboard-list">
                      <div v-for="item in stockItems" :key="item.id" class="dashboard-list-item">
                             <div class="dashboard-list-icon stock-warning-icon">
@@ -92,14 +97,26 @@ const statusLabels = {
 
                             <div class="dashboard-list-content">
                                    <strong>
-                                          {{ item.product?.name || item.variant?.name || item.ingredient?.name || 'Item de estoque' }}
+                                          {{ item.product?.name
+                                                 || item.variant?.name
+                                                 || item.ingredient?.name
+                                                 || 'Item de estoque' }}
                                    </strong>
-                                   <span>Estoque mínimo: {{ item.minimumQuantity }}</span>
+
+                                   <span>
+                                          Mínimo necessário:
+                                          {{ item.minimumQuantity }}
+                                   </span>
                             </div>
 
                             <div class="dashboard-list-info">
-                                   <strong>{{ Number(item.availableQuantity || 0).toString() }}</strong>
-                                   <span class="order-status status-pending">Disponível</span>
+                                   <strong>
+                                          {{ Number(item.availableQuantity || 0) }}
+                                   </strong>
+
+                                   <span class="order-status status-pending">
+                                          Disponível
+                                   </span>
                             </div>
                      </div>
 
@@ -107,11 +124,13 @@ const statusLabels = {
                             <div class="empty-panel__icon">
                                    <Package :size="22" />
                             </div>
+
                             <strong>Estoque em dia</strong>
                             <span>Nenhum item abaixo do estoque mínimo.</span>
                      </div>
               </div>
 
+              <!-- CAIXA -->
               <div v-else class="operation-summary">
                      <div class="operation-summary-icon">
                             <Wallet :size="20" />
@@ -119,7 +138,10 @@ const statusLabels = {
 
                      <div class="operation-summary-content">
                             <span>Status do caixa</span>
-                            <strong>{{ cashSession ? 'Caixa aberto' : 'Caixa fechado' }}</strong>
+
+                            <strong>
+                                   {{ cashSession ? 'Caixa aberto' : 'Caixa fechado' }}
+                            </strong>
                      </div>
 
                      <span class="cash-status-dot" :class="{ 'cash-status-dot--open': cashSession }"></span>
