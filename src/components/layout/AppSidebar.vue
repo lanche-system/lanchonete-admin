@@ -1,5 +1,4 @@
 <script setup>
-import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 
@@ -20,7 +19,6 @@ import {
        TicketPercent,
        ShieldCheck,
        Settings,
-       ChevronLeft,
        ChevronRight,
        ChefHat,
        Search,
@@ -28,7 +26,14 @@ import {
        LogOut
 } from 'lucide-vue-next'
 
-const collapsed = ref(false)
+const props = defineProps({
+       collapsed: {
+              type: Boolean,
+              default: false
+       }
+})
+
+const emit = defineEmits(['update:collapsed'])
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -78,16 +83,25 @@ const groups = [
        }
 ]
 
+function toggleSidebar() {
+       emit('update:collapsed', !props.collapsed)
+}
+
 function logout() {
        auth.logout()
        router.push('/login')
+}
+
+function handleLogoClick() {
+    if (props.collapsed) {
+        emit('update:collapsed', false)
+    }
 }
 </script>
 
 <template>
        <aside class="sidebar" :class="{ 'sidebar--collapsed': collapsed }">
-
-              <div class="sidebar__brand">
+              <div class="sidebar__brand" @click="handleLogoClick">
                      <div class="brand-symbol">
                             <ChefHat :size="22" />
                      </div>
@@ -96,12 +110,6 @@ function logout() {
                             <strong>LancheSystem</strong>
                             <span>Management platform</span>
                      </div>
-
-                     <button class="icon-button sidebar-toggle" @click="collapsed = !collapsed"
-                            :title="collapsed ? 'Expandir menu' : 'Recolher menu'">
-                            <PanelLeftClose v-if="!collapsed" :size="17" />
-                            <ChevronRight v-else :size="17" />
-                     </button>
               </div>
 
               <div v-if="!collapsed" class="sidebar-search">
@@ -132,7 +140,6 @@ function logout() {
               </nav>
 
               <div class="sidebar__footer">
-
                      <div class="store-status">
                             <span class="status-dot"></span>
 
@@ -143,22 +150,20 @@ function logout() {
 
                      <div class="sidebar-profile">
                             <div class="profile-avatar">
-                                   {{ auth.userName.slice(0, 2).toUpperCase() }}
+                                   {{ (auth.userName || 'LS').slice(0, 2).toUpperCase() }}
                             </div>
 
                             <div v-if="!collapsed" class="profile-info">
-                                   <strong>{{ auth.userName }}</strong>
+                                   <strong>{{ auth.userName || 'Administrador' }}</strong>
                                    <span>
-                                          {{ auth.userRoles[0] || 'Usuário' }}
+                                          {{ auth.userRoles?.[0] || 'Usuário' }}
                                    </span>
                             </div>
 
-                            <button v-if="!collapsed" class="profile-logout" title="Sair" @click="logout">
+                            <button v-if="!collapsed" class="profile-logout" type="button" title="Sair" @click="logout">
                                    <LogOut :size="17" />
                             </button>
                      </div>
-
               </div>
-
        </aside>
 </template>

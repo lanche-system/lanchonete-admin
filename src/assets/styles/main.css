@@ -466,6 +466,671 @@ a {
        color: var(--muted);
 }
 
+
+/* ==========================================
+   HEADER — MENUS E PESQUISA
+========================================== */
+
+.header-search-wrapper,
+.header-account-wrapper {
+       position: relative;
+}
+
+.header-account {
+       cursor: pointer;
+}
+
+.header-profile-avatar {
+       width: 35px;
+       height: 35px;
+       flex: 0 0 35px;
+}
+
+.header-account-chevron {
+       transition: transform .2s ease;
+}
+
+.header-account[aria-expanded="true"] .header-account-chevron {
+       transform: rotate(180deg);
+}
+
+/* Popover da conta */
+
+.account-popover {
+       position: absolute;
+       top: calc(100% + 13px);
+       right: 0;
+       z-index: 40;
+       width: 250px;
+       padding: 13px;
+       border: 1px solid rgba(163, 190, 230, .13);
+       border-radius: 16px;
+       background: #121e30;
+       box-shadow: 0 18px 45px rgba(0, 0, 0, .4);
+       animation: headerPopoverIn .18s ease;
+}
+
+.account-popover__user {
+       display: flex;
+       align-items: center;
+       gap: 11px;
+       min-width: 0;
+       padding: 5px 3px 12px;
+}
+
+.account-popover__avatar {
+       flex: 0 0 38px;
+       width: 38px;
+       height: 38px;
+}
+
+.account-popover__user-info {
+       display: flex;
+       flex: 1;
+       flex-direction: column;
+       min-width: 0;
+       gap: 4px;
+}
+
+.account-popover__user-info strong {
+       overflow: hidden;
+       color: #edf3ff;
+       font-size: 12px;
+       text-overflow: ellipsis;
+       white-space: nowrap;
+}
+
+.account-popover__user-info span {
+       overflow: hidden;
+       color: #8593aa;
+       font-size: 10px;
+       text-overflow: ellipsis;
+       white-space: nowrap;
+}
+
+.account-popover__divider {
+       height: 1px;
+       margin: 2px 0 9px;
+       background: rgba(163, 190, 230, .1);
+}
+
+.account-popover__logout {
+       display: flex;
+       align-items: center;
+       gap: 10px;
+       width: 100%;
+       min-height: 39px;
+       padding: 0 10px;
+       border: 1px solid transparent;
+       border-radius: 10px;
+       background: transparent;
+       color: #ff8c94;
+       font-size: 11px;
+       text-align: left;
+       transition: .2s;
+}
+
+.account-popover__logout:hover {
+       border-color: rgba(255, 100, 110, .13);
+       background: rgba(255, 100, 110, .09);
+}
+
+/* Pesquisa */
+
+.header-search-popover {
+       position: absolute;
+       top: calc(100% + 13px);
+       right: -55px;
+       z-index: 45;
+       width: 350px;
+       max-width: calc(100vw - 30px);
+       padding: 16px;
+       border: 1px solid rgba(163, 190, 230, .13);
+       border-radius: 17px;
+       background: #121e30;
+       box-shadow: 0 18px 45px rgba(0, 0, 0, .4);
+       animation: headerPopoverIn .18s ease;
+}
+
+.header-search-popover__heading {
+       display: flex;
+       align-items: flex-start;
+       justify-content: space-between;
+       gap: 10px;
+       margin-bottom: 14px;
+}
+
+.header-search-popover__heading>div {
+       display: flex;
+       flex-direction: column;
+       gap: 4px;
+}
+
+.header-search-popover__heading strong {
+       color: #edf3ff;
+       font-size: 13px;
+}
+
+.header-search-popover__heading span {
+       color: #8593aa;
+       font-size: 10px;
+}
+
+.popover-close {
+       display: grid;
+       width: 27px;
+       height: 27px;
+       flex: 0 0 auto;
+       place-items: center;
+       border: 1px solid rgba(163, 190, 230, .1);
+       border-radius: 8px;
+       background: rgba(255, 255, 255, .04);
+       color: #9baac0;
+}
+
+.popover-close:hover {
+       background: rgba(255, 255, 255, .09);
+       color: white;
+}
+
+.header-search-input {
+       display: flex;
+       align-items: center;
+       gap: 9px;
+       height: 42px;
+       padding: 0 11px;
+       border: 1px solid rgba(91, 163, 255, .23);
+       border-radius: 11px;
+       background: rgba(5, 13, 25, .55);
+       color: #8294ae;
+}
+
+.header-search-input:focus-within {
+       border-color: rgba(91, 163, 255, .55);
+       box-shadow: 0 0 0 3px rgba(35, 136, 255, .08);
+}
+
+.header-search-input input {
+       width: 100%;
+       min-width: 0;
+       border: 0;
+       outline: 0;
+       background: transparent;
+       color: #edf3ff;
+       font-size: 11px;
+}
+
+.header-search-input input::placeholder {
+       color: #687b95;
+}
+
+.header-search-input kbd,
+.header-search-footer kbd {
+       flex: 0 0 auto;
+       padding: 3px 5px;
+       border: 1px solid rgba(163, 190, 230, .12);
+       border-radius: 5px;
+       background: rgba(255, 255, 255, .045);
+       color: #8192aa;
+       font-family: inherit;
+       font-size: 9px;
+}
+
+.header-search-results {
+       display: flex;
+       flex-direction: column;
+       gap: 4px;
+       margin-top: 15px;
+}
+
+.search-results-label {
+       margin: 0 4px 5px;
+       color: #687b95;
+       font-size: 9px;
+       font-weight: 800;
+       letter-spacing: 1.1px;
+}
+
+.search-result-item {
+       display: flex;
+       align-items: center;
+       justify-content: space-between;
+       gap: 10px;
+       width: 100%;
+       padding: 10px;
+       border: 1px solid transparent;
+       border-radius: 10px;
+       background: transparent;
+       color: #8192aa;
+       text-align: left;
+       transition: .18s;
+}
+
+.search-result-item:hover {
+       border-color: rgba(91, 163, 255, .14);
+       background: rgba(35, 136, 255, .09);
+       color: #75b6ff;
+}
+
+.search-result-item__info {
+       display: flex;
+       flex: 1;
+       flex-direction: column;
+       min-width: 0;
+       gap: 4px;
+}
+
+.search-result-item__info strong {
+       color: #e3edfc;
+       font-size: 11px;
+}
+
+.search-result-item__info span {
+       overflow: hidden;
+       color: #8593aa;
+       font-size: 9px;
+       text-overflow: ellipsis;
+       white-space: nowrap;
+}
+
+.search-empty {
+       display: flex;
+       flex-direction: column;
+       align-items: center;
+       gap: 7px;
+       padding: 22px 10px;
+       color: #71849e;
+       text-align: center;
+}
+
+.search-empty strong {
+       color: #dce8f9;
+       font-size: 11px;
+}
+
+.search-empty span {
+       font-size: 10px;
+}
+
+.header-search-footer {
+       margin-top: 12px;
+       padding-top: 11px;
+       border-top: 1px solid rgba(163, 190, 230, .09);
+       color: #71849e;
+       font-size: 9px;
+       text-align: right;
+}
+
+.header-search-footer kbd+kbd {
+       margin-left: 3px;
+}
+
+/* Notificações */
+
+.notification-popover {
+       width: 270px;
+       animation: headerPopoverIn .18s ease;
+}
+
+.popover-heading {
+       display: flex;
+       align-items: center;
+       justify-content: space-between;
+       gap: 10px;
+}
+
+.notification-status {
+       padding: 4px 7px;
+       border-radius: 6px;
+       background: rgba(35, 136, 255, .1);
+       color: #75b6ff;
+       font-size: 9px;
+}
+
+.notification-empty {
+       display: flex;
+       flex-direction: column;
+       align-items: center;
+       gap: 8px;
+       padding: 23px 7px 9px;
+       text-align: center;
+}
+
+.notification-empty__icon {
+       display: grid;
+       width: 43px;
+       height: 43px;
+       place-items: center;
+       border: 1px solid rgba(77, 151, 255, .19);
+       border-radius: 13px;
+       background: rgba(35, 136, 255, .09);
+       color: #70b4ff;
+}
+
+.notification-empty strong {
+       color: #e3edfc;
+       font-size: 11px;
+}
+
+.notification-empty p {
+       max-width: 205px;
+       margin: 0;
+       color: #8593aa;
+       font-size: 10px;
+       line-height: 1.6;
+}
+
+@keyframes headerPopoverIn {
+       from {
+              opacity: 0;
+              transform: translateY(-5px);
+       }
+
+       to {
+              opacity: 1;
+              transform: translateY(0);
+       }
+}
+
+/* Responsividade dos menus */
+
+@media (max-width: 650px) {
+       .header-actions {
+              gap: 6px;
+       }
+
+       .header-search,
+       .header-account {
+              display: flex;
+       }
+
+       .header-account {
+              align-items: center;
+              justify-content: center;
+              width: 36px;
+              height: 39px;
+              padding: 0;
+       }
+
+       .header-account-chevron {
+              display: none;
+       }
+
+       .header-profile-avatar {
+              width: 32px;
+              height: 32px;
+              flex-basis: 32px;
+       }
+
+       .header-search-popover {
+              position: fixed;
+              top: 82px;
+              right: 15px;
+              width: 350px;
+       }
+
+       .notification-popover {
+              position: fixed;
+              top: 82px;
+              right: 15px;
+              width: min(270px, calc(100vw - 30px));
+       }
+
+       .account-popover {
+              position: fixed;
+              top: 82px;
+              right: 15px;
+              width: min(250px, calc(100vw - 30px));
+       }
+
+       .create-button {
+              width: 39px;
+              justify-content: center;
+              padding: 0;
+       }
+
+       .create-button span {
+              display: none;
+       }
+}
+
+@media (max-width: 380px) {
+       .app-header {
+              padding-right: 10px;
+              padding-left: 10px;
+       }
+
+       .header-heading {
+              gap: 7px;
+       }
+
+       .header-heading h1 {
+              font-size: 15px;
+       }
+
+       .header-actions {
+              gap: 4px;
+       }
+
+       .header-search,
+       .header-account {
+              width: 34px;
+              height: 36px;
+       }
+
+       .create-button {
+              width: 36px;
+              height: 36px;
+       }
+}
+
+
+/* =========================================
+   SIDEBAR COLLAPSE — DESKTOP
+========================================= */
+
+.sidebar {
+       transition:
+              width .25s ease,
+              transform .25s ease;
+}
+
+.sidebar--collapsed {
+       width: 78px;
+}
+
+.sidebar--collapsed .sidebar__brand {
+       position: relative;
+       justify-content: center;
+       min-height: 75px;
+       padding: 26px 0 8px;
+}
+
+.sidebar--collapsed .sidebar-toggle {
+       position: absolute;
+       top: 0;
+       right: 0;
+       display: grid;
+       width: 26px;
+       height: 26px;
+}
+
+.sidebar--collapsed .store-status {
+       justify-content: center;
+       padding-right: 0;
+       padding-left: 0;
+}
+
+.sidebar--collapsed .sidebar-profile {
+       justify-content: center;
+       padding: 9px 3px;
+}
+
+.admin-main {
+       transition:
+              width .25s ease,
+              margin-left .25s ease;
+}
+
+.admin-main--collapsed {
+       width: calc(100% - 110px);
+       margin-left: 110px;
+}
+
+/* =========================================
+   SIDEBAR COLLAPSE — TELAS MENORES
+========================================= */
+
+@media (max-width: 1200px) and (min-width: 901px) {
+       .admin-main--collapsed {
+              width: calc(100% - 110px);
+              margin-left: 110px;
+       }
+}
+
+/* =========================================
+   HAMBURGER — SOMENTE MOBILE/TABLET
+========================================= */
+
+.mobile-menu {
+       display: none !important;
+}
+
+@media (max-width: 900px) {
+       .mobile-menu {
+              display: grid !important;
+       }
+
+       .admin-main,
+       .admin-main--collapsed {
+              width: 100%;
+              margin-left: 0;
+       }
+}
+
+/* Esconde a barra de rolagem da sidebar */
+.sidebar-nav {
+       scrollbar-width: none;
+       -ms-overflow-style: none;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+       display: none;
+       width: 0;
+       height: 0;
+}
+
+.sidebar--collapsed .sidebar__brand {
+       cursor: pointer;
+}
+
+.sidebar--collapsed .sidebar__brand:hover {
+       opacity: 0.85;
+}
+
+.sidebar {
+       transition: transform 0.3s ease;
+       transform: translateX(0);
+}
+
+.sidebar--collapsed {
+       transform: translateX(calc(-100% + 58px));
+}
+
+/* Logo permanece acessível */
+.sidebar--collapsed .sidebar__brand {
+       cursor: pointer;
+       justify-content: flex-end;
+}
+
+/* Esconde o conteúdo quando recolhida */
+.sidebar--collapsed .sidebar-nav,
+.sidebar--collapsed .sidebar-profile,
+.sidebar--collapsed .store-status {
+       opacity: 0;
+       pointer-events: none;
+}
+
+
+/* =========================================
+   SIDEBAR - RECOLHIMENTO ATRÁS DA LOGO
+========================================= */
+
+.sidebar {
+       transition: transform 0.3s ease, width 0.3s ease;
+}
+
+/* Sidebar recolhida */
+.sidebar.sidebar--collapsed {
+       width: 252px;
+       transform: translateX(calc(-100% + 68px));
+       overflow: hidden;
+}
+
+/* Área da marca */
+.sidebar.sidebar--collapsed .sidebar__brand {
+       width: 100%;
+       min-height: 75px;
+       justify-content: flex-end;
+       padding-right: 17px;
+}
+
+/* Logo */
+.sidebar .brand-symbol {
+       flex-shrink: 0;
+       border: none;
+       cursor: default;
+}
+
+.sidebar.sidebar--collapsed .brand-symbol {
+       cursor: pointer;
+       pointer-events: auto;
+       transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.sidebar.sidebar--collapsed .brand-symbol:hover {
+       transform: scale(1.08);
+       opacity: 0.85;
+}
+
+/* Esconde conteúdo da sidebar */
+.sidebar.sidebar--collapsed .sidebar-nav,
+.sidebar.sidebar--collapsed .sidebar-search,
+.sidebar.sidebar--collapsed .sidebar__footer {
+       opacity: 0;
+       visibility: hidden;
+       pointer-events: none;
+       transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+
+/* Botão de fechar */
+.sidebar.sidebar--collapsed .sidebar-toggle {
+       display: none;
+}
+
+/* =========================================
+   DESKTOP
+========================================= */
+
+@media (min-width: 901px) {
+       .sidebar.sidebar--collapsed {
+              width: 252px;
+              transform: translateX(calc(-100% + 68px));
+       }
+}
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 900px) {
+       .sidebar.sidebar--collapsed {
+              width: 250px;
+              transform: translateX(calc(-100% - 20px));
+       }
+}
+
+
 .admin-content {
        width: 100%;
        max-width: 1800px;
