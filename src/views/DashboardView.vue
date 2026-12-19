@@ -209,6 +209,14 @@ async function loadDashboard() {
                      status: 'PAID',
                      startDate: toLocalDateString(start),
                      endDate: toLocalDateString(end)
+              }),
+
+              loadAllPages('/finance/transactions', {
+                     type: 'EXPENSE',
+                     status: 'PAID',
+                     category: 'ESTORNO DE VENDA',
+                     startDate: toLocalDateString(start),
+                     endDate: toLocalDateString(end)
               })
        ])
 
@@ -217,7 +225,8 @@ async function loadDashboard() {
               pendingResult,
               cashResult,
               stockResult,
-              financeResult
+              incomeResult,
+              refundResult
        ] = requests
 
        if (ordersResult.status === 'fulfilled') {
@@ -250,11 +259,18 @@ async function loadDashboard() {
               lowStockTotal.value = 0
        }
 
-       if (financeResult.status === 'fulfilled') {
-              transactions.value = financeResult.value
-       } else {
-              transactions.value = []
-       }
+       const incomeTransactions = incomeResult.status === 'fulfilled'
+              ? incomeResult.value
+              : []
+
+       const refundTransactions = refundResult.status === 'fulfilled'
+              ? refundResult.value
+              : []
+
+       transactions.value = [
+              ...incomeTransactions,
+              ...refundTransactions
+       ]
 
        const failedRequests = requests.filter(
               item => item.status === 'rejected'
@@ -271,7 +287,20 @@ async function loadDashboard() {
 
 const periodRevenue = computed(() => {
        return transactions.value.reduce((total, transaction) => {
-              return total + Number(transaction.amount || 0)
+              const amount = Number(transaction.amount || 0)
+
+              if (transaction.type === 'INCOME') {
+                     return total + amount
+              }
+
+              if (
+                     transaction.type === 'EXPENSE' &&
+                     transaction.category === 'ESTORNO DE VENDA'
+              ) {
+                     return total - amount
+              }
+
+              return total
        }, 0)
 })
 

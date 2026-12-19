@@ -1304,6 +1304,33 @@ a {
        padding: 19px;
 }
 
+.sales-financial-details {
+       display: grid;
+       grid-template-columns: repeat(2, minmax(0, 1fr));
+       gap: 12px;
+       margin-top: 18px;
+}
+
+.sales-financial-details>div {
+       display: flex;
+       flex-direction: column;
+       gap: 5px;
+}
+
+.sales-financial-details span {
+       color: var(--text-muted);
+       font-size: 12px;
+}
+
+.sales-financial-details strong {
+       font-size: 15px;
+       font-weight: 700;
+}
+
+.sales-financial-details .refund-value {
+       color: #dc6868;
+}
+
 .panel-heading {
        display: flex;
        align-items: flex-start;

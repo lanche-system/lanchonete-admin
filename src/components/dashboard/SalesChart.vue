@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronDown, TrendingUp } from 'lucide-vue-next'
+import { ChevronDown, TrendingUp, TrendingDown } from 'lucide-vue-next'
 
 const props = defineProps({
        transactions: {
@@ -57,6 +57,12 @@ function getBucketLabel(date, monthly) {
        }).format(date)
 }
 
+function getTransactionDate(transaction) {
+       return transaction.paidAt
+              ? new Date(transaction.paidAt)
+              : null
+}
+
 const chartData = computed(() => {
        const today = startOfDay(new Date())
        const monthly = props.period === '12 meses'
@@ -93,7 +99,10 @@ const chartData = computed(() => {
                             start.getFullYear(),
                             start.getMonth() + 1,
                             0,
-                            23, 59, 59, 999
+                            23,
+                            59,
+                            59,
+                            999
                      )
 
                      buckets.push({
@@ -101,7 +110,8 @@ const chartData = computed(() => {
                             start,
                             end,
                             label: getBucketLabel(start, true),
-                            value: 0
+                            income: 0,
+                            refunds: 0
                      })
               }
        } else {
@@ -122,45 +132,74 @@ const chartData = computed(() => {
                             start,
                             end,
                             label: getBucketLabel(start, false),
-                            value: 0
+                            income: 0,
+                            refunds: 0
                      })
               }
        }
 
        for (const transaction of props.transactions) {
-              if (!transaction.paidAt) continue
+              const date = getTransactionDate(transaction)
 
-              const date = new Date(transaction.paidAt)
-
-              if (Number.isNaN(date.getTime())) continue
+              if (!date || Number.isNaN(date.getTime())) continue
 
               const bucket = buckets.find(item => {
                      return date >= item.start && date <= item.end
               })
 
-              if (bucket) {
-                     bucket.value += Number(transaction.amount || 0)
+              if (!bucket) continue
+
+              const amount = Number(transaction.amount || 0)
+
+              if (transaction.type === 'INCOME') {
+                     bucket.income += amount
+              }
+
+              if (
+                     transaction.type === 'EXPENSE' &&
+                     transaction.category === 'ESTORNO DE VENDA'
+              ) {
+                     bucket.refunds += amount
               }
        }
 
        return buckets
 })
 
+const totalIncome = computed(() =>
+       props.transactions
+              .filter(item => item.type === 'INCOME')
+              .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+)
+
+const totalRefunds = computed(() =>
+       props.transactions
+              .filter(item =>
+                     item.type === 'EXPENSE' &&
+                     item.category === 'ESTORNO DE VENDA'
+              )
+              .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+)
+
 const totalRevenue = computed(() =>
-       chartData.value.reduce((sum, item) => sum + item.value, 0)
+       totalIncome.value - totalRefunds.value
 )
 
 const maxValue = computed(() =>
-       Math.max(...chartData.value.map(item => item.value), 1)
+       Math.max(...chartData.value.map(item => item.income), 1)
 )
 
 const bars = computed(() =>
        chartData.value.map(item => ({
               ...item,
-              height: item.value > 0
-                     ? Math.max((item.value / maxValue.value) * 100, 4)
+              height: item.income > 0
+                     ? Math.max((item.income / maxValue.value) * 100, 4)
                      : 0
        }))
+)
+
+const hasFinancialData = computed(() =>
+       totalIncome.value > 0 || totalRefunds.value > 0
 )
 
 function selectNextPeriod() {
@@ -179,7 +218,7 @@ function selectNextPeriod() {
                      <div>
                             <span class="eyebrow">DESEMPENHO</span>
                             <h2>Visão de vendas</h2>
-                            <p>Acompanhe a evolução do faturamento.</p>
+                            <p>Acompanhe receitas recebidas e estornos.</p>
                      </div>
 
                      <button class="period-select" type="button" @click="selectNextPeriod">
@@ -190,7 +229,7 @@ function selectNextPeriod() {
 
               <div class="sales-summary">
                      <div>
-                            <span>Faturamento no período</span>
+                            <span>Faturamento líquido</span>
 
                             <strong>
                                    {{ loading ? 'Carregando...' : currency(totalRevenue) }}
@@ -199,7 +238,21 @@ function selectNextPeriod() {
 
                      <div class="sales-comparison">
                             <TrendingUp :size="16" />
-                            {{ transactions.length }} lançamento(s) pago(s)
+                            {{ transactions.length }} lançamento(s) financeiro(s)
+                     </div>
+              </div>
+
+              <div class="sales-financial-details">
+                     <div>
+                            <span>Receitas recebidas</span>
+                            <strong>{{ loading ? '...' : currency(totalIncome) }}</strong>
+                     </div>
+
+                     <div>
+                            <span>Estornos</span>
+                            <strong class="refund-value">
+                                   {{ loading ? '...' : currency(totalRefunds) }}
+                            </strong>
                      </div>
               </div>
 
@@ -213,14 +266,15 @@ function selectNextPeriod() {
                                    <strong>Carregando dados...</strong>
                             </div>
 
-                            <div v-else-if="!totalRevenue" class="chart-empty">
+                            <div v-else-if="!hasFinancialData" class="chart-empty">
                                    <div class="chart-empty__icon">
                                           <TrendingUp :size="24" />
                                    </div>
 
-                                   <strong>Sem vendas no período</strong>
+                                   <strong>Sem movimentações no período</strong>
+
                                    <span>
-                                          As entradas financeiras pagas aparecerão aqui.
+                                          As receitas e os estornos aparecerão aqui.
                                    </span>
                             </div>
 
@@ -228,7 +282,7 @@ function selectNextPeriod() {
                                    <div v-for="bar in bars" :key="bar.key" class="chart-bar-column">
                                           <div class="chart-bar-track">
                                                  <div class="chart-bar" :style="{ height: `${bar.height}%` }"
-                                                        :title="`${bar.label}: ${currency(bar.value)}`"></div>
+                                                        :title="`${bar.label}: ${currency(bar.income)}`"></div>
                                           </div>
 
                                           <span>{{ bar.label }}</span>
@@ -238,7 +292,7 @@ function selectNextPeriod() {
               </div>
 
               <div class="chart-footer">
-                     <span>Dados do período selecionado</span>
+                     <span>Receitas recebidas por período</span>
                      <span>Fonte: LancheSystem API</span>
               </div>
        </section>
