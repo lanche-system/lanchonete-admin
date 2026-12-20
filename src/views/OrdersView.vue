@@ -230,8 +230,122 @@ function getPaymentStatusClass(payment) {
 }
 
 // ==========================================
-// PEDIDO
+// RESUMO DE PAGAMENTO NA LISTAGEM
 // ==========================================
+
+function getOrderPaymentSummary(order) {
+       const payments = Array.isArray(order?.payments)
+              ? order.payments
+              : null
+
+       if (payments === null) {
+              return {
+                     label: 'Não carregado',
+                     class: 'order-payment-unknown'
+              }
+       }
+
+       if (!payments.length) {
+              return {
+                     label: 'Sem pagamento',
+                     class: 'order-payment-empty'
+              }
+       }
+
+       if (order.status === 'CANCELLED') {
+              return {
+                     label: 'Cancelado',
+                     class: 'order-payment-cancelled'
+              }
+       }
+
+       const statuses = payments.map(payment =>
+              String(payment.status || '').toUpperCase()
+       )
+
+       const paid = statuses.filter(status =>
+              ['PAID', 'CONFIRMED'].includes(status)
+       ).length
+
+       const pending = statuses.filter(status =>
+              status === 'PENDING'
+       ).length
+
+       const refunded = statuses.filter(status =>
+              ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(status)
+       ).length
+
+       const failed = statuses.filter(status =>
+              ['FAILED', 'REJECTED', 'CANCELLED'].includes(status)
+       ).length
+
+       if (refunded > 0) {
+              const allRefunded = statuses.every(status =>
+                     status === 'REFUNDED'
+              )
+
+              return {
+                     label: allRefunded ? 'Estornado' : 'Parcial',
+                     class: allRefunded
+                            ? 'order-payment-refunded'
+                            : 'order-payment-partial'
+              }
+       }
+
+       if (pending > 0 && paid > 0) {
+              return {
+                     label: 'Parcial',
+                     class: 'order-payment-partial'
+              }
+       }
+
+       if (pending > 0) {
+              return {
+                     label: 'Pendente',
+                     class: 'order-payment-pending'
+              }
+       }
+
+       if (paid === payments.length) {
+              return {
+                     label: 'Pago',
+                     class: 'order-payment-paid'
+              }
+       }
+
+       if (failed === payments.length) {
+              return {
+                     label: 'Não recebido',
+                     class: 'order-payment-failed'
+              }
+       }
+
+       if (paid > 0) {
+              return {
+                     label: 'Parcial',
+                     class: 'order-payment-partial'
+              }
+       }
+
+       return {
+              label: 'Verificar',
+              class: 'order-payment-unknown'
+       }
+}
+
+// ==========================================
+// PEDIDOS E PAGAMENTOS PENDENTES
+// ==========================================
+
+function getPendingOrderPayments(order) {
+       if (!Array.isArray(order?.payments)) return []
+
+       if (order.status === 'CANCELLED') return []
+
+       return order.payments.filter(payment =>
+              String(payment.status || '').toUpperCase() === 'PENDING'
+       )
+}
 
 function getOrderNumber(order) {
        return order.orderNumber ??
@@ -318,16 +432,16 @@ function getPaymentLabel(payment) {
        return methods[payment.method] || payment.method || 'Pagamento'
 }
 
-function canConfirmPayment(payment) {
+function canConfirmPayment(payment, order = selectedOrder.value) {
        return (
               String(payment?.status || '').toUpperCase() === 'PENDING' &&
-              selectedOrder.value?.status !== 'CANCELLED' &&
+              order?.status !== 'CANCELLED' &&
               Boolean(payment?.id)
        )
 }
 
 // ==========================================
-// SWEETALERT2
+// CONFIRMAR PAGAMENTO
 // ==========================================
 
 const paymentAlertClass = {
@@ -338,10 +452,10 @@ const paymentAlertClass = {
        cancelButton: 'payment-swal-cancel'
 }
 
-async function confirmPayment(payment) {
+async function confirmPayment(payment, order = selectedOrder.value) {
        if (
               !payment?.id ||
-              !canConfirmPayment(payment) ||
+              !canConfirmPayment(payment, order) ||
               confirmingPaymentId.value !== null
        ) {
               return
@@ -349,57 +463,48 @@ async function confirmPayment(payment) {
 
        let cashReceivedByDeliveryPerson = false
 
-       // DINHEIRO
-
        if (payment.method === 'CASH') {
               let selectedReceiver = null
 
               const result = await Swal.fire({
                      title: 'Quem recebeu o dinheiro?',
+
                      html: `
-                     <p class="payment-swal-subtitle">
-                            Identifique onde o valor foi recebido para registrar
-                            corretamente a movimentação financeira.
-                     </p>
+                            <p class="payment-swal-subtitle">
+                                   Identifique onde o valor foi recebido para registrar
+                                   corretamente a movimentação financeira.
+                            </p>
 
-                     <div class="payment-receiver-options">
+                            <div class="payment-receiver-options">
 
-                            <button
-                                   type="button"
-                                   class="payment-receiver-option"
-                                   data-value="CAIXA"
-                            >
-                                   <span class="payment-receiver-icon">
-                                          ▣
-                                   </span>
+                                   <button
+                                          type="button"
+                                          class="payment-receiver-option"
+                                          data-value="CAIXA"
+                                   >
+                                          <span class="payment-receiver-icon">▣</span>
+                                          <strong>Recebido no caixa</strong>
+                                          <small>
+                                                 O pagamento foi recebido diretamente
+                                                 no caixa da lanchonete.
+                                          </small>
+                                   </button>
 
-                                   <strong>Recebido no caixa</strong>
+                                   <button
+                                          type="button"
+                                          class="payment-receiver-option"
+                                          data-value="ENTREGADOR"
+                                   >
+                                          <span class="payment-receiver-icon">➜</span>
+                                          <strong>Recebido pelo entregador</strong>
+                                          <small>
+                                                 O entregador recebeu o dinheiro
+                                                 durante a entrega.
+                                          </small>
+                                   </button>
 
-                                   <small>
-                                          O pagamento foi recebido diretamente
-                                          no caixa da lanchonete.
-                                   </small>
-                            </button>
-
-                            <button
-                                   type="button"
-                                   class="payment-receiver-option"
-                                   data-value="ENTREGADOR"
-                            >
-                                   <span class="payment-receiver-icon">
-                                          ➜
-                                   </span>
-
-                                   <strong>Recebido pelo entregador</strong>
-
-                                   <small>
-                                          O entregador recebeu o dinheiro
-                                          durante a entrega.
-                                   </small>
-                            </button>
-
-                     </div>
-              `,
+                            </div>
+                     `,
 
                      showCancelButton: true,
                      confirmButtonText: 'Confirmar recebimento',
@@ -448,23 +553,23 @@ async function confirmPayment(payment) {
               if (!result.isConfirmed) return
 
               cashReceivedByDeliveryPerson = result.value
+
        } else {
-              // PIX E CARTÃO
               const result = await Swal.fire({
                      title: 'Confirmar pagamento?',
 
                      html: `
-                <div class="payment-swal-details">
-                    <span>Valor do pagamento</span>
-                    <strong>${formatCurrency(payment.amount)}</strong>
-                    <small>${escapeHtml(getPaymentLabel(payment))}</small>
-                </div>
+                            <div class="payment-swal-details">
+                                   <span>Valor do pagamento</span>
+                                   <strong>${formatCurrency(payment.amount)}</strong>
+                                   <small>${escapeHtml(getPaymentLabel(payment))}</small>
+                            </div>
 
-                <p class="payment-swal-warning">
-                    Confirme somente se o pagamento foi realmente
-                    recebido ou aprovado.
-                </p>
-            `,
+                            <p class="payment-swal-warning">
+                                   Confirme somente se o pagamento foi realmente
+                                   recebido ou aprovado.
+                            </p>
+                     `,
 
                      icon: 'question',
 
@@ -480,7 +585,6 @@ async function confirmPayment(payment) {
               if (!result.isConfirmed) return
        }
 
-       // ENVIO AO BACKEND
        confirmingPaymentId.value = payment.id
        detailError.value = ''
 
@@ -489,16 +593,16 @@ async function confirmPayment(payment) {
                      cashReceivedByDeliveryPerson
               })
 
-              // Atualiza os detalhes do pedido.
-              const currentOrderId = selectedOrder.value?.id
-
-              if (currentOrderId) {
-                     const response = await api.get(`/orders/${currentOrderId}`)
+              // Se o modal do mesmo pedido estiver aberto,
+              // atualiza os detalhes sem precisar fechá-lo.
+              if (selectedOrder.value?.id === order?.id) {
+                     const response = await api.get(`/orders/${order.id}`)
 
                      selectedOrder.value = response.data.data
               }
 
-              // Atualiza a listagem.
+              // Atualiza a listagem nos dois cenários:
+              // confirmação rápida ou confirmação pelo modal.
               await loadOrders()
 
               await Swal.fire({
@@ -517,7 +621,9 @@ async function confirmPayment(payment) {
                      err.response?.data?.message ||
                      'Não foi possível confirmar o pagamento.'
 
-              detailError.value = message
+              if (selectedOrder.value?.id === order?.id) {
+                     detailError.value = message
+              }
 
               await Swal.fire({
                      title: 'Erro ao confirmar',
@@ -680,7 +786,6 @@ async function updateOrderStatus(status) {
                      selectedOrder.value.status = status
               }
 
-              // Recarrega os dados completos.
               await openOrder(selectedOrder.value)
 
               await loadOrders()
@@ -737,11 +842,11 @@ onUnmounted(() => {
 })
 </script>
 
-
 <template>
        <div class="orders-view">
 
               <!-- CABEÇALHO -->
+
               <section class="orders-welcome">
                      <div>
                             <div class="eyebrow">
@@ -756,13 +861,21 @@ onUnmounted(() => {
                             </p>
                      </div>
 
-                     <button class="orders-refresh" :disabled="loading" @click="loadOrders">
-                            <RefreshCw :size="16" :class="{ spinning: loading }" />
+                     <button
+                            class="orders-refresh"
+                            :disabled="loading"
+                            @click="loadOrders"
+                     >
+                            <RefreshCw
+                                   :size="16"
+                                   :class="{ spinning: loading }"
+                            />
                             Atualizar
                      </button>
               </section>
 
-              <!-- ESTATÍSTICAS -->
+              <!-- INDICADORES -->
+
               <section class="orders-stats">
 
                      <article class="glass-card orders-stat">
@@ -801,36 +914,64 @@ onUnmounted(() => {
               </section>
 
               <!-- FILTROS -->
+
               <section class="glass-card orders-toolbar">
 
                      <div class="orders-search">
                             <Search :size="17" />
 
-                            <input v-model="search" type="text"
-                                   placeholder="Buscar por número, cliente ou telefone..." />
+                            <input
+                                   v-model="search"
+                                   type="text"
+                                   placeholder="Buscar por número, cliente ou telefone..."
+                            />
                      </div>
 
                      <div class="orders-filters">
 
-                            <select v-model="statusFilter" @change="applyFilters">
+                            <select
+                                   v-model="statusFilter"
+                                   @change="applyFilters"
+                            >
                                    <option value="">Todos os status</option>
 
-                                   <option v-for="status in statusOptions" :key="status.value" :value="status.value">
+                                   <option
+                                          v-for="status in statusOptions"
+                                          :key="status.value"
+                                          :value="status.value"
+                                   >
                                           {{ status.label }}
                                    </option>
                             </select>
 
-                            <select v-model="typeFilter" @change="applyFilters">
+                            <select
+                                   v-model="typeFilter"
+                                   @change="applyFilters"
+                            >
                                    <option value="">Todos os tipos</option>
                                    <option value="COUNTER">Balcão</option>
                                    <option value="ONLINE">Online</option>
                             </select>
 
-                            <input v-model="startDate" type="date" aria-label="Data inicial" @change="applyFilters" />
+                            <input
+                                   v-model="startDate"
+                                   type="date"
+                                   aria-label="Data inicial"
+                                   @change="applyFilters"
+                            />
 
-                            <input v-model="endDate" type="date" aria-label="Data final" @change="applyFilters" />
+                            <input
+                                   v-model="endDate"
+                                   type="date"
+                                   aria-label="Data final"
+                                   @change="applyFilters"
+                            />
 
-                            <button class="orders-clear" title="Limpar filtros" @click="clearFilters">
+                            <button
+                                   class="orders-clear"
+                                   title="Limpar filtros"
+                                   @click="clearFilters"
+                            >
                                    <X :size="16" />
                             </button>
 
@@ -838,6 +979,7 @@ onUnmounted(() => {
               </section>
 
               <!-- ERRO -->
+
               <div v-if="error" class="orders-error">
                      <AlertCircle :size="17" />
                      {{ error }}
@@ -848,6 +990,7 @@ onUnmounted(() => {
               </div>
 
               <!-- TABELA -->
+
               <section class="glass-card orders-table-card">
 
                      <div class="orders-table-heading">
@@ -872,22 +1015,26 @@ onUnmounted(() => {
                                                  <th>Data</th>
                                                  <th>Tipo</th>
                                                  <th>Valor</th>
+                                                 <th>Pagamento</th>
                                                  <th>Status</th>
-                                                 <th></th>
+                                                 <th>Ações</th>
                                           </tr>
                                    </thead>
 
                                    <tbody>
 
                                           <tr v-if="loading">
-                                                 <td colspan="7" class="orders-loading">
-                                                        <LoaderCircle :size="22" class="spinning" />
+                                                 <td colspan="8" class="orders-loading">
+                                                        <LoaderCircle
+                                                               :size="22"
+                                                               class="spinning"
+                                                        />
                                                         Carregando pedidos...
                                                  </td>
                                           </tr>
 
                                           <tr v-else-if="!orders.length">
-                                                 <td colspan="7">
+                                                 <td colspan="8">
                                                         <div class="orders-empty">
                                                                <div class="empty-panel__icon">
                                                                       <ShoppingBag :size="21" />
@@ -904,7 +1051,11 @@ onUnmounted(() => {
                                                  </td>
                                           </tr>
 
-                                          <tr v-for="order in orders" :key="order.id">
+                                          <tr
+                                                 v-for="order in orders"
+                                                 :key="order.id"
+                                          >
+
                                                  <td>
                                                         <strong class="order-number">
                                                                #{{ getOrderNumber(order) }}
@@ -941,18 +1092,76 @@ onUnmounted(() => {
                                                         </strong>
                                                  </td>
 
+                                                 <!-- STATUS DO PAGAMENTO -->
+
                                                  <td>
-                                                        <span class="order-status" :class="statusClass(order.status)">
+                                                        <span
+                                                               class="order-payment-badge"
+                                                               :class="getOrderPaymentSummary(order).class"
+                                                        >
+                                                               <span class="order-payment-dot"></span>
+
+                                                               {{ getOrderPaymentSummary(order).label }}
+                                                        </span>
+                                                 </td>
+
+                                                 <!-- STATUS DO PEDIDO -->
+
+                                                 <td>
+                                                        <span
+                                                               class="order-status"
+                                                               :class="statusClass(order.status)"
+                                                        >
                                                                {{ statusLabel(order.status) }}
                                                         </span>
                                                  </td>
 
+                                                 <!-- AÇÕES -->
+
                                                  <td>
-                                                        <button class="orders-view-button" title="Ver pedido"
-                                                               @click="openOrder(order)">
-                                                               <Eye :size="16" />
-                                                        </button>
+                                                        <div class="order-actions">
+
+                                                               <!-- CONFIRMAR PAGAMENTO SEM ABRIR O PEDIDO -->
+
+                                                               <button
+                                                                      v-if="getPendingOrderPayments(order).length"
+                                                                      class="orders-confirm-button"
+                                                                      type="button"
+                                                                      title="Confirmar pagamento pendente"
+                                                                      :disabled="confirmingPaymentId !== null"
+                                                                      @click="confirmPayment(
+                                                                             getPendingOrderPayments(order)[0],
+                                                                             order
+                                                                      )"
+                                                               >
+
+                                                                      <LoaderCircle
+                                                                             v-if="confirmingPaymentId === getPendingOrderPayments(order)[0]?.id"
+                                                                             :size="15"
+                                                                             class="spinning"
+                                                                      />
+
+                                                                      <CheckCircle2
+                                                                             v-else
+                                                                             :size="16"
+                                                                      />
+
+                                                               </button>
+
+                                                               <!-- VISUALIZAR PEDIDO -->
+
+                                                               <button
+                                                                      class="orders-view-button"
+                                                                      type="button"
+                                                                      title="Ver detalhes do pedido"
+                                                                      @click="openOrder(order)"
+                                                               >
+                                                                      <Eye :size="16" />
+                                                               </button>
+
+                                                        </div>
                                                  </td>
+
                                           </tr>
 
                                    </tbody>
@@ -961,6 +1170,7 @@ onUnmounted(() => {
                      </div>
 
                      <!-- PAGINAÇÃO -->
+
                      <footer class="orders-pagination">
 
                             <span>
@@ -969,14 +1179,19 @@ onUnmounted(() => {
                             </span>
 
                             <div>
-                                   <button :disabled="currentPage <= 1 || loading" @click="changePage(currentPage - 1)">
+                                   <button
+                                          :disabled="currentPage <= 1 || loading"
+                                          @click="changePage(currentPage - 1)"
+                                   >
                                           <ChevronLeft :size="16" />
                                    </button>
 
                                    <strong>{{ currentPage }}</strong>
 
-                                   <button :disabled="currentPage >= totalPages || loading"
-                                          @click="changePage(currentPage + 1)">
+                                   <button
+                                          :disabled="currentPage >= totalPages || loading"
+                                          @click="changePage(currentPage + 1)"
+                                   >
                                           <ChevronRight :size="16" />
                                    </button>
                             </div>
@@ -985,11 +1200,16 @@ onUnmounted(() => {
 
               </section>
 
-              <!-- DETALHES DO PEDIDO -->
+              <!-- MODAL DE DETALHES -->
+
               <Teleport to="body">
 
-                     <div v-if="selectedOrder" class="order-modal-overlay" @click.self="closeOrder"
-                            @keydown.esc="closeOrder">
+                     <div
+                            v-if="selectedOrder"
+                            class="order-modal-overlay"
+                            @click.self="closeOrder"
+                            @keydown.esc="closeOrder"
+                     >
 
                             <section class="order-modal">
 
@@ -1009,31 +1229,46 @@ onUnmounted(() => {
                                                  </p>
                                           </div>
 
-                                          <button class="orders-view-button" @click="closeOrder">
+                                          <button
+                                                 class="orders-view-button"
+                                                 @click="closeOrder"
+                                          >
                                                  <X :size="19" />
                                           </button>
 
                                    </header>
 
-                                   <div v-if="detailLoading" class="order-modal-loading">
-                                          <LoaderCircle :size="25" class="spinning" />
+                                   <div
+                                          v-if="detailLoading"
+                                          class="order-modal-loading"
+                                   >
+                                          <LoaderCircle
+                                                 :size="25"
+                                                 class="spinning"
+                                          />
                                           Carregando detalhes...
                                    </div>
 
                                    <template v-else>
 
-                                          <div v-if="detailError" class="orders-error">
+                                          <div
+                                                 v-if="detailError"
+                                                 class="orders-error"
+                                          >
                                                  <AlertCircle :size="16" />
                                                  {{ detailError }}
                                           </div>
 
                                           <div class="order-modal__body">
 
-                                                 <!-- STATUS -->
+                                                 <!-- RESUMO -->
+
                                                  <div class="order-detail-status">
 
-                                                        <span class="order-status"
-                                                               :class="statusClass(selectedOrder.status)">
+                                                        <span
+                                                               class="order-status"
+                                                               :class="statusClass(selectedOrder.status)"
+                                                        >
                                                                {{ statusLabel(selectedOrder.status) }}
                                                         </span>
 
@@ -1044,6 +1279,7 @@ onUnmounted(() => {
                                                  </div>
 
                                                  <!-- CLIENTE -->
+
                                                  <section class="order-detail-section">
 
                                                         <h3>
@@ -1067,6 +1303,7 @@ onUnmounted(() => {
                                                  </section>
 
                                                  <!-- ITENS -->
+
                                                  <section class="order-detail-section">
 
                                                         <h3>
@@ -1074,8 +1311,11 @@ onUnmounted(() => {
                                                                Itens do pedido
                                                         </h3>
 
-                                                        <div v-for="(item, index) in selectedOrder.items || []"
-                                                               :key="item.id || index" class="order-item">
+                                                        <div
+                                                               v-for="(item, index) in selectedOrder.items || []"
+                                                               :key="item.id || index"
+                                                               class="order-item"
+                                                        >
 
                                                                <div>
                                                                       <strong>
@@ -1101,6 +1341,7 @@ onUnmounted(() => {
                                                  </section>
 
                                                  <!-- FINANCEIRO -->
+
                                                  <section class="order-detail-section payment-glass-section">
 
                                                         <div class="payment-section-heading">
@@ -1116,15 +1357,13 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <!-- VALORES -->
                                                         <div class="payment-total-card">
 
                                                                <div class="payment-total-row">
                                                                       <span>Subtotal</span>
 
                                                                       <strong>
-                                                                             {{ formatCurrency(selectedOrder.subtotal)
-                                                                             }}
+                                                                             {{ formatCurrency(selectedOrder.subtotal) }}
                                                                       </strong>
                                                                </div>
 
@@ -1132,9 +1371,7 @@ onUnmounted(() => {
                                                                       <span>Taxa de entrega</span>
 
                                                                       <strong>
-                                                                             {{
-                                                                                    formatCurrency(selectedOrder.deliveryFee)
-                                                                             }}
+                                                                             {{ formatCurrency(selectedOrder.deliveryFee) }}
                                                                       </strong>
                                                                </div>
 
@@ -1150,9 +1387,10 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <!-- PENDÊNCIAS -->
-                                                        <div v-if="pendingPayments.length"
-                                                               class="payment-pending-warning">
+                                                        <div
+                                                               v-if="pendingPayments.length"
+                                                               class="payment-pending-warning"
+                                                        >
 
                                                                <div class="payment-warning-icon">
                                                                       <AlertCircle :size="17" />
@@ -1171,7 +1409,6 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <!-- CABEÇALHO -->
                                                         <div class="payment-list-heading">
 
                                                                <strong>Pagamentos registrados</strong>
@@ -1187,11 +1424,16 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <!-- PAGAMENTOS -->
-                                                        <div v-if="selectedOrder.payments?.length" class="payment-list">
+                                                        <div
+                                                               v-if="selectedOrder.payments?.length"
+                                                               class="payment-list"
+                                                        >
 
-                                                               <article v-for="payment in selectedOrder.payments"
-                                                                      :key="payment.id" class="payment-glass-card">
+                                                               <article
+                                                                      v-for="payment in selectedOrder.payments"
+                                                                      :key="payment.id"
+                                                                      class="payment-glass-card"
+                                                               >
 
                                                                       <div class="payment-card-main">
 
@@ -1201,8 +1443,7 @@ onUnmounted(() => {
 
                                                                              <div class="payment-method-info">
                                                                                     <strong>
-                                                                                           {{ getPaymentLabel(payment)
-                                                                                           }}
+                                                                                           {{ getPaymentLabel(payment) }}
                                                                                     </strong>
 
                                                                                     <span>
@@ -1213,31 +1454,40 @@ onUnmounted(() => {
                                                                              <div class="payment-card-value">
 
                                                                                     <strong>
-                                                                                           {{
-                                                                                                  formatCurrency(payment.amount)
-                                                                                           }}
+                                                                                           {{ formatCurrency(payment.amount) }}
                                                                                     </strong>
 
-                                                                                    <span class="payment-status"
-                                                                                           :class="getPaymentStatusClass(payment)">
-                                                                                           {{ getPaymentStatus(payment)
-                                                                                           }}
+                                                                                    <span
+                                                                                           class="payment-status"
+                                                                                           :class="getPaymentStatusClass(payment)"
+                                                                                    >
+                                                                                           {{ getPaymentStatus(payment) }}
                                                                                     </span>
 
                                                                              </div>
 
                                                                       </div>
 
-                                                                      <button v-if="canConfirmPayment(payment)"
-                                                                             type="button" class="confirm-payment-btn"
+                                                                      <!-- CONFIRMAÇÃO TAMBÉM DENTRO DOS DETALHES -->
+
+                                                                      <button
+                                                                             v-if="canConfirmPayment(payment, selectedOrder)"
+                                                                             type="button"
+                                                                             class="confirm-payment-btn"
                                                                              :disabled="confirmingPaymentId !== null"
-                                                                             @click="confirmPayment(payment)">
+                                                                             @click="confirmPayment(payment, selectedOrder)"
+                                                                      >
 
                                                                              <LoaderCircle
                                                                                     v-if="confirmingPaymentId === payment.id"
-                                                                                    :size="15" class="spinning" />
+                                                                                    :size="15"
+                                                                                    class="spinning"
+                                                                             />
 
-                                                                             <CheckCircle2 v-else :size="15" />
+                                                                             <CheckCircle2
+                                                                                    v-else
+                                                                                    :size="15"
+                                                                             />
 
                                                                              {{
                                                                                     confirmingPaymentId === payment.id
@@ -1251,7 +1501,6 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <!-- SEM PAGAMENTOS -->
                                                         <div v-else class="payment-empty">
 
                                                                <CreditCard :size="22" />
@@ -1266,9 +1515,10 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <!-- CANCELADO -->
-                                                        <p v-if="selectedOrder.status === 'CANCELLED'"
-                                                               class="payment-cancelled-info">
+                                                        <p
+                                                               v-if="selectedOrder.status === 'CANCELLED'"
+                                                               class="payment-cancelled-info"
+                                                        >
                                                                <XCircle :size="14" />
 
                                                                Pedido cancelado. Os pagamentos pendentes
@@ -1277,9 +1527,12 @@ onUnmounted(() => {
 
                                                  </section>
 
-                                                 <!-- ENTREGA -->
-                                                 <section v-if="selectedOrder.delivery || selectedOrder.fulfillment"
-                                                        class="order-detail-section">
+                                                 <!-- ENTREGA / RETIRADA -->
+
+                                                 <section
+                                                        v-if="selectedOrder.delivery || selectedOrder.fulfillment"
+                                                        class="order-detail-section"
+                                                 >
 
                                                         <h3>
                                                                <MapPin :size="16" />
@@ -1310,6 +1563,7 @@ onUnmounted(() => {
                                                  </section>
 
                                                  <!-- INFORMAÇÕES -->
+
                                                  <section class="order-detail-section">
 
                                                         <h3>
@@ -1321,8 +1575,7 @@ onUnmounted(() => {
                                                                <span>Tipo</span>
 
                                                                <strong>
-                                                                      {{ typeLabels[selectedOrder.type] ||
-                                                                             selectedOrder.type }}
+                                                                      {{ typeLabels[selectedOrder.type] || selectedOrder.type }}
                                                                </strong>
                                                         </div>
 
@@ -1334,7 +1587,10 @@ onUnmounted(() => {
                                                                </strong>
                                                         </div>
 
-                                                        <div v-if="selectedOrder.notes" class="order-notes">
+                                                        <div
+                                                               v-if="selectedOrder.notes"
+                                                               class="order-notes"
+                                                        >
                                                                {{ selectedOrder.notes }}
                                                         </div>
 
@@ -1342,32 +1598,44 @@ onUnmounted(() => {
 
                                           </div>
 
-                                          <!-- AÇÕES -->
+                                          <!-- AÇÕES DO PEDIDO -->
+
                                           <footer class="order-modal__footer">
 
                                                  <span>Atualizar status</span>
 
                                                  <div v-if="availableTransitions.length">
 
-                                                        <button v-for="transition in availableTransitions"
-                                                               :key="transition.value" class="order-transition-button"
+                                                        <button
+                                                               v-for="transition in availableTransitions"
+                                                               :key="transition.value"
+                                                               class="order-transition-button"
                                                                :class="{
                                                                       'order-transition-button--danger':
                                                                              transition.value === 'CANCELLED'
-                                                               }" :disabled="updating || confirmingPaymentId !== null"
-                                                               @click="updateOrderStatus(transition.value)">
+                                                               }"
+                                                               :disabled="updating || confirmingPaymentId !== null"
+                                                               @click="updateOrderStatus(transition.value)"
+                                                        >
 
-                                                               <LoaderCircle v-if="updating" :size="14"
-                                                                      class="spinning" />
+                                                               <LoaderCircle
+                                                                      v-if="updating"
+                                                                      :size="14"
+                                                                      class="spinning"
+                                                               />
 
-                                                               <component v-else :is="transition.value === 'CANCELLED'
-                                                                      ? XCircle
-                                                                      : transition.value === 'COMPLETED'
-                                                                             ? CheckCircle2
-                                                                             : transition.value === 'OUT_FOR_DELIVERY'
-                                                                                    ? Truck
-                                                                                    : Clock3
-                                                                      " :size="14" />
+                                                               <component
+                                                                      v-else
+                                                                      :is="transition.value === 'CANCELLED'
+                                                                             ? XCircle
+                                                                             : transition.value === 'COMPLETED'
+                                                                                    ? CheckCircle2
+                                                                                    : transition.value === 'OUT_FOR_DELIVERY'
+                                                                                           ? Truck
+                                                                                           : Clock3
+                                                                      "
+                                                                      :size="14"
+                                                               />
 
                                                                {{ transition.label }}
 
@@ -1375,7 +1643,10 @@ onUnmounted(() => {
 
                                                  </div>
 
-                                                 <p v-else class="order-terminal-status">
+                                                 <p
+                                                        v-else
+                                                        class="order-terminal-status"
+                                                 >
                                                         Este pedido não possui novas transições disponíveis.
                                                  </p>
 
@@ -1391,7 +1662,6 @@ onUnmounted(() => {
 
        </div>
 </template>
-
 
 <style scoped>
 /* ==========================================
@@ -1682,7 +1952,129 @@ onUnmounted(() => {
 }
 
 /* ==========================================
-   BOTÃO DE CONFIRMAÇÃO
+   SELOS DA LISTAGEM
+========================================== */
+
+.order-payment-badge {
+       display: inline-flex;
+       align-items: center;
+       justify-content: center;
+       gap: 7px;
+       width: fit-content;
+       padding: 6px 10px;
+       border: 1px solid transparent;
+       border-radius: 8px;
+       font-size: 10px;
+       font-weight: 750;
+       white-space: nowrap;
+}
+
+.order-payment-dot {
+       width: 6px;
+       height: 6px;
+       flex-shrink: 0;
+       border-radius: 50%;
+       background: currentColor;
+}
+
+.order-payment-paid {
+       color: #75dda0;
+       background: rgba(61, 200, 119, .10);
+       border-color: rgba(61, 200, 119, .18);
+}
+
+.order-payment-pending {
+       color: #ffc875;
+       background: rgba(255, 184, 77, .10);
+       border-color: rgba(255, 184, 77, .18);
+}
+
+.order-payment-partial {
+       color: #91baff;
+       background: rgba(90, 145, 255, .10);
+       border-color: rgba(90, 145, 255, .18);
+}
+
+.order-payment-refunded {
+       color: #c3a0ff;
+       background: rgba(157, 110, 255, .10);
+       border-color: rgba(157, 110, 255, .18);
+}
+
+.order-payment-cancelled,
+.order-payment-failed {
+       color: #ff9292;
+       background: rgba(255, 85, 85, .10);
+       border-color: rgba(255, 85, 85, .18);
+}
+
+.order-payment-empty,
+.order-payment-unknown {
+       color: #aab3c2;
+       background: rgba(160, 170, 190, .08);
+       border-color: rgba(160, 170, 190, .13);
+}
+
+/* ==========================================
+   AÇÕES NA LISTAGEM
+========================================== */
+
+.order-actions {
+       display: flex;
+       align-items: center;
+       justify-content: flex-end;
+       gap: 7px;
+}
+
+.orders-confirm-button,
+.orders-view-button {
+       display: inline-flex;
+       align-items: center;
+       justify-content: center;
+       width: 34px;
+       height: 34px;
+       flex-shrink: 0;
+       border-radius: 9px;
+       cursor: pointer;
+       transition: all .2s ease;
+}
+
+.orders-confirm-button {
+       color: #75dda0;
+       background: rgba(61, 200, 119, .10);
+       border: 1px solid rgba(61, 200, 119, .20);
+}
+
+.orders-confirm-button:hover:not(:disabled) {
+       color: #a0f0bd;
+       background: rgba(61, 200, 119, .19);
+       border-color: rgba(61, 200, 119, .40);
+       transform: translateY(-1px);
+}
+
+.orders-confirm-button:disabled {
+       opacity: .45;
+       cursor: not-allowed;
+       transform: none;
+}
+
+.orders-view-button {
+       display: grid;
+       place-items: center;
+       border: 1px solid var(--border);
+       background: rgba(255, 255, 255, .04);
+       color: #9cb4d3;
+       transition: .2s;
+}
+
+.orders-view-button:hover {
+       border-color: rgba(83, 157, 255, .3);
+       background: rgba(35, 136, 255, .13);
+       color: #80baff;
+}
+
+/* ==========================================
+   BOTÃO DE CONFIRMAÇÃO NO MODAL
 ========================================== */
 
 .confirm-payment-btn {
@@ -1849,35 +2241,106 @@ onUnmounted(() => {
        line-height: 1.5;
 }
 
-:global(.payment-swal-popup .swal2-radio) {
+/* ==========================================
+   RECEBIMENTO EM DINHEIRO
+========================================== */
+
+:global(.payment-swal-subtitle) {
+       margin: 0 0 18px;
+       color: rgba(230, 235, 245, .62);
+       font-size: 12px;
+       line-height: 1.6;
+       text-align: center;
+}
+
+:global(.payment-receiver-options) {
+       display: grid;
+       grid-template-columns: repeat(2, minmax(0, 1fr));
+       gap: 12px;
+       width: 100%;
+       margin-bottom: 12px;
+}
+
+:global(.payment-receiver-option) {
        display: flex;
        flex-direction: column;
-       align-items: stretch;
-       gap: 9px;
-       margin: 15px 0;
+       align-items: flex-start;
+       gap: 10px;
+       min-width: 0;
+       min-height: 160px;
+       padding: 17px;
+       border: 1px solid rgba(255, 255, 255, .09);
+       border-radius: 15px;
+       background: #1c2432 !important;
+       color: #e2e8f0 !important;
+       text-align: left;
+       cursor: pointer;
+       transition: all .2s ease;
 }
 
-:global(.payment-swal-popup .swal2-radio label) {
+:global(.payment-receiver-option:hover) {
+       border-color: rgba(96, 165, 250, .5);
+       background: #222f43 !important;
+       transform: translateY(-2px);
+}
+
+:global(.payment-receiver-option.is-selected) {
+       border-color: #60a5fa !important;
+       background: rgba(59, 130, 246, .15) !important;
+       box-shadow: 0 0 0 2px rgba(59, 130, 246, .12);
+}
+
+:global(.payment-receiver-icon) {
        display: flex;
        align-items: center;
-       gap: 9px;
-       padding: 12px;
-       border: 1px solid rgba(255, 255, 255, .1);
-       border-radius: 10px;
-       background: rgba(255, 255, 255, .04);
-       color: #e8ebf2;
-       font-size: 12px;
-       cursor: pointer;
+       justify-content: center;
+       width: 39px;
+       height: 39px;
+       border-radius: 11px;
+       background: rgba(96, 165, 250, .13);
+       color: #60a5fa;
+       font-size: 21px;
+       font-weight: 700;
 }
 
-:global(.payment-swal-popup .swal2-radio label:has(input:checked)) {
-       border-color: rgba(100, 160, 255, .45);
-       background: rgba(90, 145, 255, .12);
+:global(.payment-receiver-option strong) {
+       color: #f1f5f9;
+       font-size: 12px;
+       font-weight: 700;
+}
+
+:global(.payment-receiver-option small) {
+       color: #94a3b8;
+       font-size: 10px;
+       line-height: 1.5;
+}
+
+:global(.payment-receiver-option.is-selected .payment-receiver-icon) {
+       background: rgba(96, 165, 250, .22);
+       color: #93c5fd;
 }
 
 /* ==========================================
    RESPONSIVIDADE
 ========================================== */
+
+@media (max-width: 650px) {
+       .order-actions {
+              gap: 5px;
+       }
+
+       .orders-confirm-button,
+       .orders-view-button {
+              width: 32px;
+              height: 32px;
+       }
+
+       .orders-table th,
+       .orders-table td {
+              padding-right: 11px;
+              padding-left: 11px;
+       }
+}
 
 @media (max-width: 480px) {
        .payment-glass-section {
@@ -1906,227 +2369,11 @@ onUnmounted(() => {
        }
 }
 
-
-/* ==========================================
-   SWEETALERT — SELEÇÃO DE RECEBIMENTO
-========================================== */
-
-:global(.payment-swal-popup) {
-       padding: 28px !important;
-}
-
-:global(.payment-swal-popup .swal2-icon) {
-       margin: 0 auto 16px;
-}
-
-:global(.payment-swal-subtitle) {
-       margin: 0 0 18px;
-       color: rgba(230, 235, 245, .62);
-       font-size: 12px;
-       line-height: 1.6;
-       text-align: center;
-}
-
-:global(.payment-swal-popup .swal2-radio) {
-       display: grid !important;
-       grid-template-columns: 1fr 1fr;
-       gap: 12px !important;
-       width: 100%;
-       margin: 0 0 22px !important;
-}
-
-:global(.payment-swal-popup .swal2-radio label) {
-       position: relative;
-       display: flex !important;
-       flex-direction: column;
-       align-items: flex-start !important;
-       justify-content: center;
-       gap: 9px !important;
-       min-height: 125px;
-       padding: 16px !important;
-       margin: 0 !important;
-       border: 1px solid rgba(255, 255, 255, .10);
-       border-radius: 14px !important;
-       background: rgba(255, 255, 255, .035);
-       color: #e8ebf2 !important;
-       font-size: 12px !important;
-       font-weight: 700;
-       cursor: pointer;
-       transition: .2s ease;
-}
-
-:global(.payment-swal-popup .swal2-radio label::before) {
-       display: flex;
-       align-items: center;
-       justify-content: center;
-       width: 36px;
-       height: 36px;
-       border-radius: 10px;
-       background: rgba(90, 145, 255, .13);
-       color: #91baff;
-       font-size: 19px;
-       font-weight: 700;
-}
-
-:global(.payment-swal-popup .swal2-radio label:first-of-type::before) {
-       content: '▣';
-}
-
-:global(.payment-swal-popup .swal2-radio label:last-of-type::before) {
-       content: '➜';
-}
-
-:global(.payment-swal-popup .swal2-radio label:hover) {
-       border-color: rgba(110, 165, 255, .35);
-       background: rgba(90, 145, 255, .08);
-       transform: translateY(-2px);
-}
-
-:global(.payment-swal-popup .swal2-radio label:has(input:checked)) {
-       border-color: rgba(100, 160, 255, .65);
-       background: linear-gradient(145deg,
-                     rgba(90, 145, 255, .17),
-                     rgba(90, 145, 255, .07));
-       box-shadow: 0 0 0 2px rgba(90, 145, 255, .08);
-}
-
-:global(.payment-swal-popup .swal2-radio input) {
-       position: absolute;
-       top: 13px;
-       right: 13px;
-       accent-color: #78aaff;
-}
-
-:global(.payment-swal-popup .swal2-radio label:has(input:checked)::after) {
-       content: '✓';
-       position: absolute;
-       top: 10px;
-       right: 32px;
-       color: #91baff;
-       font-size: 12px;
-       font-weight: 800;
-}
-
-:global(.payment-swal-popup .swal2-actions) {
-       gap: 9px;
-       width: 100%;
-       margin-top: 8px;
-}
-
 @media (max-width: 420px) {
        :global(.payment-swal-popup) {
               padding: 22px 16px !important;
        }
 
-       :global(.payment-swal-popup .swal2-radio) {
-              grid-template-columns: 1fr;
-       }
-
-       :global(.payment-swal-popup .swal2-radio label) {
-              min-height: 90px;
-       }
-}
-
-/* ==========================================
-   SWEETALERT — RECEBIMENTO EM DINHEIRO
-========================================== */
-
-:global(.payment-swal-popup) {
-       background: #151a24 !important;
-       border: 1px solid rgba(255, 255, 255, .08) !important;
-       border-radius: 20px !important;
-       color: #fff !important;
-}
-
-:global(.payment-swal-title) {
-       color: #f1f5f9 !important;
-}
-
-:global(.payment-swal-subtitle) {
-       margin: 0 0 22px;
-       color: #94a3b8;
-       font-size: 12px;
-       line-height: 1.6;
-       text-align: center;
-}
-
-:global(.payment-receiver-options) {
-       display: grid;
-       grid-template-columns: repeat(2, minmax(0, 1fr));
-       gap: 12px;
-       width: 100%;
-       margin-bottom: 12px;
-}
-
-:global(.payment-receiver-option) {
-       display: flex;
-       flex-direction: column;
-       align-items: flex-start;
-       gap: 10px;
-
-       min-width: 0;
-       min-height: 160px;
-       padding: 17px;
-
-       border: 1px solid rgba(255, 255, 255, .09);
-       border-radius: 15px;
-
-       background: #1c2432 !important;
-       color: #e2e8f0 !important;
-
-       text-align: left;
-       cursor: pointer;
-
-       transition: all .2s ease;
-}
-
-:global(.payment-receiver-option:hover) {
-       border-color: rgba(96, 165, 250, .5);
-       background: #222f43 !important;
-       transform: translateY(-2px);
-}
-
-:global(.payment-receiver-option.is-selected) {
-       border-color: #60a5fa !important;
-       background: rgba(59, 130, 246, .15) !important;
-       box-shadow: 0 0 0 2px rgba(59, 130, 246, .12);
-}
-
-:global(.payment-receiver-icon) {
-       display: flex;
-       align-items: center;
-       justify-content: center;
-
-       width: 39px;
-       height: 39px;
-
-       border-radius: 11px;
-
-       background: rgba(96, 165, 250, .13);
-       color: #60a5fa;
-
-       font-size: 21px;
-       font-weight: 700;
-}
-
-:global(.payment-receiver-option strong) {
-       color: #f1f5f9;
-       font-size: 12px;
-       font-weight: 700;
-}
-
-:global(.payment-receiver-option small) {
-       color: #94a3b8;
-       font-size: 10px;
-       line-height: 1.5;
-}
-
-:global(.payment-receiver-option.is-selected .payment-receiver-icon) {
-       background: rgba(96, 165, 250, .22);
-       color: #93c5fd;
-}
-
-@media (max-width: 420px) {
        :global(.payment-receiver-options) {
               grid-template-columns: 1fr;
        }
