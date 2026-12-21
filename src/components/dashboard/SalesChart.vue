@@ -218,7 +218,6 @@ function selectNextPeriod() {
                      <div>
                             <span class="eyebrow">DESEMPENHO</span>
                             <h2>Visão de vendas</h2>
-                            <p>Acompanhe receitas recebidas e estornos.</p>
                      </div>
 
                      <button class="period-select" type="button" @click="selectNextPeriod">

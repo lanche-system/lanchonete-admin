@@ -355,15 +355,6 @@ onMounted(loadDashboard)
                                    <span class="status-dot"></span>
                                    VISÃO GERAL DA OPERAÇÃO
                             </div>
-
-                            <h2>
-                                   {{ greeting }}
-                                   <span>Vamos trabalhar?</span>
-                            </h2>
-
-                            <p>
-                                   Acompanhe os resultados e a situação atual da sua lanchonete.
-                            </p>
                      </div>
 
                      <div class="dashboard-actions">
