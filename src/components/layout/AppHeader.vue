@@ -110,7 +110,6 @@ const userInitials = computed(() => {
 
 const searchableRoutes = computed(() => {
        const routes = router.getRoutes()
-
        const uniqueRoutes = new Map()
 
        routes.forEach((item) => {
@@ -208,7 +207,16 @@ function navigateTo(path) {
 }
 
 function goToOrders() {
-       navigateTo('/orders')
+       closeMenus()
+       searchTerm.value = ''
+
+       router.push({
+              path: '/orders',
+              query: {
+                     ...route.query,
+                     action: 'new'
+              }
+       })
 }
 
 function logout() {
@@ -380,7 +388,8 @@ onBeforeUnmount(() => {
                                           <strong>Nenhuma notificação</strong>
 
                                           <p>
-                                                 Quando houver novidades importantes, elas aparecerão aqui.
+                                                 Quando houver novidades importantes,
+                                                 elas aparecerão aqui.
                                           </p>
                                    </div>
                             </div>

@@ -96,6 +96,19 @@ const routes = [
                             path: 'settings',
                             name: 'settings',
                             component: () => import('../views/SettingsView.vue')
+                     },
+                     {
+                            path: 'pos',
+                            name: 'pos',
+                            component: () => import('../views/PosView.vue')
+                     },
+                     {
+                            path: 'users',
+                            name: 'users',
+                            component: () => import('../views/UsersView.vue'),
+                            meta: {
+                                   permission: 'users.view'
+                            }
                      }
               ]
        },

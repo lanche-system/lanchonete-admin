@@ -1,5 +1,13 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+       computed,
+       onMounted,
+       onUnmounted,
+       ref,
+       watch
+} from 'vue'
+
+import { useRoute, useRouter } from 'vue-router'
 import Swal from 'sweetalert2'
 
 import {
@@ -26,6 +34,14 @@ import {
 } from 'lucide-vue-next'
 
 import api from '../services/api'
+import CreateOrderModal from '../components/orders/CreateOrderModal.vue'
+
+// ==========================================
+// ROTAS
+// ==========================================
+
+const route = useRoute()
+const router = useRouter()
 
 // ==========================================
 // ESTADO
@@ -56,7 +72,50 @@ const selectedOrder = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 
+const showCreateOrder = ref(false)
+
 let searchTimeout = null
+
+// ==========================================
+// MODAL DE CRIAÇÃO
+// ==========================================
+
+function openCreateOrder() {
+       showCreateOrder.value = true
+}
+
+function closeCreateOrder() {
+       showCreateOrder.value = false
+
+       if (route.query.action === 'new') {
+              const query = { ...route.query }
+
+              delete query.action
+
+              router.replace({
+                     path: route.path,
+                     query,
+                     hash: route.hash
+              })
+       }
+}
+
+async function handleOrderCreated() {
+       currentPage.value = 1
+       await loadOrders()
+}
+
+// Abre automaticamente quando o AppHeader
+// direciona para /orders?action=new.
+watch(
+       () => route.query.action,
+       action => {
+              if (action === 'new') {
+                     openCreateOrder()
+              }
+       },
+       { immediate: true }
+)
 
 // ==========================================
 // CONFIGURAÇÕES
@@ -84,13 +143,15 @@ const statusLabels = {
 
 const typeLabels = {
        COUNTER: 'Balcão',
+       TABLE: 'Mesa',
        ONLINE: 'Online',
        WHATSAPP: 'WhatsApp'
 }
 
 const fulfillmentLabels = {
        PICKUP: 'Retirada',
-       DELIVERY: 'Entrega'
+       DELIVERY: 'Entrega',
+       LOCAL: 'Consumo local'
 }
 
 const allowedTransitions = {
@@ -470,41 +531,39 @@ async function confirmPayment(payment, order = selectedOrder.value) {
                      title: 'Quem recebeu o dinheiro?',
 
                      html: `
-                            <p class="payment-swal-subtitle">
-                                   Identifique onde o valor foi recebido para registrar
-                                   corretamente a movimentação financeira.
-                            </p>
+        <p class="payment-swal-subtitle">
+          Identifique onde o valor foi recebido para registrar
+          corretamente a movimentação financeira.
+        </p>
 
-                            <div class="payment-receiver-options">
+        <div class="payment-receiver-options">
+          <button
+            type="button"
+            class="payment-receiver-option"
+            data-value="CAIXA"
+          >
+            <span class="payment-receiver-icon">▣</span>
+            <strong>Recebido no caixa</strong>
+            <small>
+              O pagamento foi recebido diretamente
+              no caixa da lanchonete.
+            </small>
+          </button>
 
-                                   <button
-                                          type="button"
-                                          class="payment-receiver-option"
-                                          data-value="CAIXA"
-                                   >
-                                          <span class="payment-receiver-icon">▣</span>
-                                          <strong>Recebido no caixa</strong>
-                                          <small>
-                                                 O pagamento foi recebido diretamente
-                                                 no caixa da lanchonete.
-                                          </small>
-                                   </button>
-
-                                   <button
-                                          type="button"
-                                          class="payment-receiver-option"
-                                          data-value="ENTREGADOR"
-                                   >
-                                          <span class="payment-receiver-icon">➜</span>
-                                          <strong>Recebido pelo entregador</strong>
-                                          <small>
-                                                 O entregador recebeu o dinheiro
-                                                 durante a entrega.
-                                          </small>
-                                   </button>
-
-                            </div>
-                     `,
+          <button
+            type="button"
+            class="payment-receiver-option"
+            data-value="ENTREGADOR"
+          >
+            <span class="payment-receiver-icon">➜</span>
+            <strong>Recebido pelo entregador</strong>
+            <small>
+              O entregador recebeu o dinheiro
+              durante a entrega.
+            </small>
+          </button>
+        </div>
+      `,
 
                      showCancelButton: true,
                      confirmButtonText: 'Confirmar recebimento',
@@ -559,17 +618,17 @@ async function confirmPayment(payment, order = selectedOrder.value) {
                      title: 'Confirmar pagamento?',
 
                      html: `
-                            <div class="payment-swal-details">
-                                   <span>Valor do pagamento</span>
-                                   <strong>${formatCurrency(payment.amount)}</strong>
-                                   <small>${escapeHtml(getPaymentLabel(payment))}</small>
-                            </div>
+        <div class="payment-swal-details">
+          <span>Valor do pagamento</span>
+          <strong>${formatCurrency(payment.amount)}</strong>
+          <small>${escapeHtml(getPaymentLabel(payment))}</small>
+        </div>
 
-                            <p class="payment-swal-warning">
-                                   Confirme somente se o pagamento foi realmente
-                                   recebido ou aprovado.
-                            </p>
-                     `,
+        <p class="payment-swal-warning">
+          Confirme somente se o pagamento foi realmente
+          recebido ou aprovado.
+        </p>
+      `,
 
                      icon: 'question',
 
@@ -593,16 +652,12 @@ async function confirmPayment(payment, order = selectedOrder.value) {
                      cashReceivedByDeliveryPerson
               })
 
-              // Se o modal do mesmo pedido estiver aberto,
-              // atualiza os detalhes sem precisar fechá-lo.
               if (selectedOrder.value?.id === order?.id) {
                      const response = await api.get(`/orders/${order.id}`)
 
                      selectedOrder.value = response.data.data
               }
 
-              // Atualiza a listagem nos dois cenários:
-              // confirmação rápida ou confirmação pelo modal.
               await loadOrders()
 
               await Swal.fire({
@@ -835,10 +890,13 @@ watch(search, () => {
 // CICLO DE VIDA
 // ==========================================
 
-onMounted(loadOrders)
+onMounted(() => {
+       loadOrders()
+})
 
 onUnmounted(() => {
        clearTimeout(searchTimeout)
+       document.body.style.overflow = ''
 })
 </script>
 
@@ -861,15 +919,8 @@ onUnmounted(() => {
                             </p>
                      </div>
 
-                     <button
-                            class="orders-refresh"
-                            :disabled="loading"
-                            @click="loadOrders"
-                     >
-                            <RefreshCw
-                                   :size="16"
-                                   :class="{ spinning: loading }"
-                            />
+                     <button class="orders-refresh" :disabled="loading" @click="loadOrders">
+                            <RefreshCw :size="16" :class="{ spinning: loading }" />
                             Atualizar
                      </button>
               </section>
@@ -920,58 +971,33 @@ onUnmounted(() => {
                      <div class="orders-search">
                             <Search :size="17" />
 
-                            <input
-                                   v-model="search"
-                                   type="text"
-                                   placeholder="Buscar por número, cliente ou telefone..."
-                            />
+                            <input v-model="search" type="text"
+                                   placeholder="Buscar por número, cliente ou telefone..." />
                      </div>
 
                      <div class="orders-filters">
 
-                            <select
-                                   v-model="statusFilter"
-                                   @change="applyFilters"
-                            >
+                            <select v-model="statusFilter" @change="applyFilters">
                                    <option value="">Todos os status</option>
 
-                                   <option
-                                          v-for="status in statusOptions"
-                                          :key="status.value"
-                                          :value="status.value"
-                                   >
+                                   <option v-for="status in statusOptions" :key="status.value" :value="status.value">
                                           {{ status.label }}
                                    </option>
                             </select>
 
-                            <select
-                                   v-model="typeFilter"
-                                   @change="applyFilters"
-                            >
+                            <select v-model="typeFilter" @change="applyFilters">
                                    <option value="">Todos os tipos</option>
                                    <option value="COUNTER">Balcão</option>
+                                   <option value="TABLE">Mesa</option>
                                    <option value="ONLINE">Online</option>
+                                   <option value="WHATSAPP">WhatsApp</option>
                             </select>
 
-                            <input
-                                   v-model="startDate"
-                                   type="date"
-                                   aria-label="Data inicial"
-                                   @change="applyFilters"
-                            />
+                            <input v-model="startDate" type="date" aria-label="Data inicial" @change="applyFilters" />
 
-                            <input
-                                   v-model="endDate"
-                                   type="date"
-                                   aria-label="Data final"
-                                   @change="applyFilters"
-                            />
+                            <input v-model="endDate" type="date" aria-label="Data final" @change="applyFilters" />
 
-                            <button
-                                   class="orders-clear"
-                                   title="Limpar filtros"
-                                   @click="clearFilters"
-                            >
+                            <button class="orders-clear" title="Limpar filtros" @click="clearFilters">
                                    <X :size="16" />
                             </button>
 
@@ -1025,10 +1051,7 @@ onUnmounted(() => {
 
                                           <tr v-if="loading">
                                                  <td colspan="8" class="orders-loading">
-                                                        <LoaderCircle
-                                                               :size="22"
-                                                               class="spinning"
-                                                        />
+                                                        <LoaderCircle :size="22" class="spinning" />
                                                         Carregando pedidos...
                                                  </td>
                                           </tr>
@@ -1051,10 +1074,7 @@ onUnmounted(() => {
                                                  </td>
                                           </tr>
 
-                                          <tr
-                                                 v-for="order in orders"
-                                                 :key="order.id"
-                                          >
+                                          <tr v-for="order in orders" :key="order.id">
 
                                                  <td>
                                                         <strong class="order-number">
@@ -1095,10 +1115,8 @@ onUnmounted(() => {
                                                  <!-- STATUS DO PAGAMENTO -->
 
                                                  <td>
-                                                        <span
-                                                               class="order-payment-badge"
-                                                               :class="getOrderPaymentSummary(order).class"
-                                                        >
+                                                        <span class="order-payment-badge"
+                                                               :class="getOrderPaymentSummary(order).class">
                                                                <span class="order-payment-dot"></span>
 
                                                                {{ getOrderPaymentSummary(order).label }}
@@ -1108,10 +1126,7 @@ onUnmounted(() => {
                                                  <!-- STATUS DO PEDIDO -->
 
                                                  <td>
-                                                        <span
-                                                               class="order-status"
-                                                               :class="statusClass(order.status)"
-                                                        >
+                                                        <span class="order-status" :class="statusClass(order.status)">
                                                                {{ statusLabel(order.status) }}
                                                         </span>
                                                  </td>
@@ -1121,41 +1136,25 @@ onUnmounted(() => {
                                                  <td>
                                                         <div class="order-actions">
 
-                                                               <!-- CONFIRMAR PAGAMENTO SEM ABRIR O PEDIDO -->
-
-                                                               <button
-                                                                      v-if="getPendingOrderPayments(order).length"
-                                                                      class="orders-confirm-button"
-                                                                      type="button"
+                                                               <button v-if="getPendingOrderPayments(order).length"
+                                                                      class="orders-confirm-button" type="button"
                                                                       title="Confirmar pagamento pendente"
-                                                                      :disabled="confirmingPaymentId !== null"
-                                                                      @click="confirmPayment(
+                                                                      :disabled="confirmingPaymentId !== null" @click="confirmPayment(
                                                                              getPendingOrderPayments(order)[0],
                                                                              order
-                                                                      )"
-                                                               >
+                                                                      )">
 
                                                                       <LoaderCircle
                                                                              v-if="confirmingPaymentId === getPendingOrderPayments(order)[0]?.id"
-                                                                             :size="15"
-                                                                             class="spinning"
-                                                                      />
+                                                                             :size="15" class="spinning" />
 
-                                                                      <CheckCircle2
-                                                                             v-else
-                                                                             :size="16"
-                                                                      />
+                                                                      <CheckCircle2 v-else :size="16" />
 
                                                                </button>
 
-                                                               <!-- VISUALIZAR PEDIDO -->
-
-                                                               <button
-                                                                      class="orders-view-button"
-                                                                      type="button"
+                                                               <button class="orders-view-button" type="button"
                                                                       title="Ver detalhes do pedido"
-                                                                      @click="openOrder(order)"
-                                                               >
+                                                                      @click="openOrder(order)">
                                                                       <Eye :size="16" />
                                                                </button>
 
@@ -1179,19 +1178,14 @@ onUnmounted(() => {
                             </span>
 
                             <div>
-                                   <button
-                                          :disabled="currentPage <= 1 || loading"
-                                          @click="changePage(currentPage - 1)"
-                                   >
+                                   <button :disabled="currentPage <= 1 || loading" @click="changePage(currentPage - 1)">
                                           <ChevronLeft :size="16" />
                                    </button>
 
                                    <strong>{{ currentPage }}</strong>
 
-                                   <button
-                                          :disabled="currentPage >= totalPages || loading"
-                                          @click="changePage(currentPage + 1)"
-                                   >
+                                   <button :disabled="currentPage >= totalPages || loading"
+                                          @click="changePage(currentPage + 1)">
                                           <ChevronRight :size="16" />
                                    </button>
                             </div>
@@ -1204,12 +1198,8 @@ onUnmounted(() => {
 
               <Teleport to="body">
 
-                     <div
-                            v-if="selectedOrder"
-                            class="order-modal-overlay"
-                            @click.self="closeOrder"
-                            @keydown.esc="closeOrder"
-                     >
+                     <div v-if="selectedOrder" class="order-modal-overlay" @click.self="closeOrder"
+                            @keydown.esc="closeOrder">
 
                             <section class="order-modal">
 
@@ -1229,32 +1219,20 @@ onUnmounted(() => {
                                                  </p>
                                           </div>
 
-                                          <button
-                                                 class="orders-view-button"
-                                                 @click="closeOrder"
-                                          >
+                                          <button class="orders-view-button" @click="closeOrder">
                                                  <X :size="19" />
                                           </button>
 
                                    </header>
 
-                                   <div
-                                          v-if="detailLoading"
-                                          class="order-modal-loading"
-                                   >
-                                          <LoaderCircle
-                                                 :size="25"
-                                                 class="spinning"
-                                          />
+                                   <div v-if="detailLoading" class="order-modal-loading">
+                                          <LoaderCircle :size="25" class="spinning" />
                                           Carregando detalhes...
                                    </div>
 
                                    <template v-else>
 
-                                          <div
-                                                 v-if="detailError"
-                                                 class="orders-error"
-                                          >
+                                          <div v-if="detailError" class="orders-error">
                                                  <AlertCircle :size="16" />
                                                  {{ detailError }}
                                           </div>
@@ -1265,10 +1243,8 @@ onUnmounted(() => {
 
                                                  <div class="order-detail-status">
 
-                                                        <span
-                                                               class="order-status"
-                                                               :class="statusClass(selectedOrder.status)"
-                                                        >
+                                                        <span class="order-status"
+                                                               :class="statusClass(selectedOrder.status)">
                                                                {{ statusLabel(selectedOrder.status) }}
                                                         </span>
 
@@ -1311,11 +1287,8 @@ onUnmounted(() => {
                                                                Itens do pedido
                                                         </h3>
 
-                                                        <div
-                                                               v-for="(item, index) in selectedOrder.items || []"
-                                                               :key="item.id || index"
-                                                               class="order-item"
-                                                        >
+                                                        <div v-for="(item, index) in selectedOrder.items || []"
+                                                               :key="item.id || index" class="order-item">
 
                                                                <div>
                                                                       <strong>
@@ -1363,7 +1336,8 @@ onUnmounted(() => {
                                                                       <span>Subtotal</span>
 
                                                                       <strong>
-                                                                             {{ formatCurrency(selectedOrder.subtotal) }}
+                                                                             {{ formatCurrency(selectedOrder.subtotal)
+                                                                             }}
                                                                       </strong>
                                                                </div>
 
@@ -1371,7 +1345,9 @@ onUnmounted(() => {
                                                                       <span>Taxa de entrega</span>
 
                                                                       <strong>
-                                                                             {{ formatCurrency(selectedOrder.deliveryFee) }}
+                                                                             {{
+                                                                             formatCurrency(selectedOrder.deliveryFee)
+                                                                             }}
                                                                       </strong>
                                                                </div>
 
@@ -1387,10 +1363,8 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <div
-                                                               v-if="pendingPayments.length"
-                                                               class="payment-pending-warning"
-                                                        >
+                                                        <div v-if="pendingPayments.length"
+                                                               class="payment-pending-warning">
 
                                                                <div class="payment-warning-icon">
                                                                       <AlertCircle :size="17" />
@@ -1417,23 +1391,17 @@ onUnmounted(() => {
                                                                       {{ selectedOrder.payments?.length || 0 }}
                                                                       {{
                                                                              selectedOrder.payments?.length === 1
-                                                                                    ? 'pagamento'
-                                                                                    : 'pagamentos'
+                                                                      ? 'pagamento'
+                                                                      : 'pagamentos'
                                                                       }}
                                                                </span>
 
                                                         </div>
 
-                                                        <div
-                                                               v-if="selectedOrder.payments?.length"
-                                                               class="payment-list"
-                                                        >
+                                                        <div v-if="selectedOrder.payments?.length" class="payment-list">
 
-                                                               <article
-                                                                      v-for="payment in selectedOrder.payments"
-                                                                      :key="payment.id"
-                                                                      class="payment-glass-card"
-                                                               >
+                                                               <article v-for="payment in selectedOrder.payments"
+                                                                      :key="payment.id" class="payment-glass-card">
 
                                                                       <div class="payment-card-main">
 
@@ -1443,7 +1411,8 @@ onUnmounted(() => {
 
                                                                              <div class="payment-method-info">
                                                                                     <strong>
-                                                                                           {{ getPaymentLabel(payment) }}
+                                                                                           {{ getPaymentLabel(payment)
+                                                                                           }}
                                                                                     </strong>
 
                                                                                     <span>
@@ -1454,45 +1423,38 @@ onUnmounted(() => {
                                                                              <div class="payment-card-value">
 
                                                                                     <strong>
-                                                                                           {{ formatCurrency(payment.amount) }}
+                                                                                           {{
+                                                                                           formatCurrency(payment.amount)
+                                                                                           }}
                                                                                     </strong>
 
-                                                                                    <span
-                                                                                           class="payment-status"
-                                                                                           :class="getPaymentStatusClass(payment)"
-                                                                                    >
-                                                                                           {{ getPaymentStatus(payment) }}
+                                                                                    <span class="payment-status"
+                                                                                           :class="getPaymentStatusClass(payment)">
+                                                                                           {{ getPaymentStatus(payment)
+                                                                                           }}
                                                                                     </span>
 
                                                                              </div>
 
                                                                       </div>
 
-                                                                      <!-- CONFIRMAÇÃO TAMBÉM DENTRO DOS DETALHES -->
+                                                                      <!-- CONFIRMAÇÃO DENTRO DOS DETALHES -->
 
-                                                                      <button
-                                                                             v-if="canConfirmPayment(payment, selectedOrder)"
-                                                                             type="button"
-                                                                             class="confirm-payment-btn"
+                                                                      <button v-if="canConfirmPayment(payment, selectedOrder)"
+                                                                             type="button" class="confirm-payment-btn"
                                                                              :disabled="confirmingPaymentId !== null"
-                                                                             @click="confirmPayment(payment, selectedOrder)"
-                                                                      >
+                                                                             @click="confirmPayment(payment, selectedOrder)">
 
                                                                              <LoaderCircle
                                                                                     v-if="confirmingPaymentId === payment.id"
-                                                                                    :size="15"
-                                                                                    class="spinning"
-                                                                             />
+                                                                                    :size="15" class="spinning" />
 
-                                                                             <CheckCircle2
-                                                                                    v-else
-                                                                                    :size="15"
-                                                                             />
+                                                                             <CheckCircle2 v-else :size="15" />
 
                                                                              {{
                                                                                     confirmingPaymentId === payment.id
                                                                                            ? 'Confirmando recebimento...'
-                                                                                           : 'Confirmar recebimento'
+                                                                             : 'Confirmar recebimento'
                                                                              }}
 
                                                                       </button>
@@ -1515,10 +1477,8 @@ onUnmounted(() => {
 
                                                         </div>
 
-                                                        <p
-                                                               v-if="selectedOrder.status === 'CANCELLED'"
-                                                               class="payment-cancelled-info"
-                                                        >
+                                                        <p v-if="selectedOrder.status === 'CANCELLED'"
+                                                               class="payment-cancelled-info">
                                                                <XCircle :size="14" />
 
                                                                Pedido cancelado. Os pagamentos pendentes
@@ -1529,10 +1489,8 @@ onUnmounted(() => {
 
                                                  <!-- ENTREGA / RETIRADA -->
 
-                                                 <section
-                                                        v-if="selectedOrder.delivery || selectedOrder.fulfillment"
-                                                        class="order-detail-section"
-                                                 >
+                                                 <section v-if="selectedOrder.delivery || selectedOrder.fulfillment"
+                                                        class="order-detail-section">
 
                                                         <h3>
                                                                <MapPin :size="16" />
@@ -1544,8 +1502,8 @@ onUnmounted(() => {
                                                                <strong>
                                                                       {{
                                                                              fulfillmentLabels[selectedOrder.fulfillment] ||
-                                                                             selectedOrder.fulfillment ||
-                                                                             '—'
+                                                                      selectedOrder.fulfillment ||
+                                                                      '—'
                                                                       }}
                                                                </strong>
 
@@ -1575,7 +1533,8 @@ onUnmounted(() => {
                                                                <span>Tipo</span>
 
                                                                <strong>
-                                                                      {{ typeLabels[selectedOrder.type] || selectedOrder.type }}
+                                                                      {{ typeLabels[selectedOrder.type] ||
+                                                                      selectedOrder.type }}
                                                                </strong>
                                                         </div>
 
@@ -1587,10 +1546,7 @@ onUnmounted(() => {
                                                                </strong>
                                                         </div>
 
-                                                        <div
-                                                               v-if="selectedOrder.notes"
-                                                               class="order-notes"
-                                                        >
+                                                        <div v-if="selectedOrder.notes" class="order-notes">
                                                                {{ selectedOrder.notes }}
                                                         </div>
 
@@ -1606,36 +1562,24 @@ onUnmounted(() => {
 
                                                  <div v-if="availableTransitions.length">
 
-                                                        <button
-                                                               v-for="transition in availableTransitions"
-                                                               :key="transition.value"
-                                                               class="order-transition-button"
+                                                        <button v-for="transition in availableTransitions"
+                                                               :key="transition.value" class="order-transition-button"
                                                                :class="{
                                                                       'order-transition-button--danger':
                                                                              transition.value === 'CANCELLED'
-                                                               }"
-                                                               :disabled="updating || confirmingPaymentId !== null"
-                                                               @click="updateOrderStatus(transition.value)"
-                                                        >
+                                                               }" :disabled="updating || confirmingPaymentId !== null" @click="updateOrderStatus(transition.value)">
 
-                                                               <LoaderCircle
-                                                                      v-if="updating"
-                                                                      :size="14"
-                                                                      class="spinning"
-                                                               />
+                                                               <LoaderCircle v-if="updating" :size="14"
+                                                                      class="spinning" />
 
-                                                               <component
-                                                                      v-else
-                                                                      :is="transition.value === 'CANCELLED'
-                                                                             ? XCircle
-                                                                             : transition.value === 'COMPLETED'
-                                                                                    ? CheckCircle2
-                                                                                    : transition.value === 'OUT_FOR_DELIVERY'
-                                                                                           ? Truck
-                                                                                           : Clock3
-                                                                      "
-                                                                      :size="14"
-                                                               />
+                                                               <component v-else :is="transition.value === 'CANCELLED'
+                                                                      ? XCircle
+                                                                      : transition.value === 'COMPLETED'
+                                                                             ? CheckCircle2
+                                                                             : transition.value === 'OUT_FOR_DELIVERY'
+                                                                                    ? Truck
+                                                                                    : Clock3
+                                                                      " :size="14" />
 
                                                                {{ transition.label }}
 
@@ -1643,10 +1587,7 @@ onUnmounted(() => {
 
                                                  </div>
 
-                                                 <p
-                                                        v-else
-                                                        class="order-terminal-status"
-                                                 >
+                                                 <p v-else class="order-terminal-status">
                                                         Este pedido não possui novas transições disponíveis.
                                                  </p>
 
@@ -1659,6 +1600,10 @@ onUnmounted(() => {
                      </div>
 
               </Teleport>
+
+              <!-- MODAL DE CRIAÇÃO DO PEDIDO -->
+
+              <CreateOrderModal :open="showCreateOrder" @close="closeCreateOrder" @created="handleOrderCreated" />
 
        </div>
 </template>
